@@ -2,6 +2,10 @@
 import * as internals from "./playerScreenContext.js";
 
 const TIZEN_AVPLAY_DIRECT_STARTUP_STALL_TIMEOUT_MS = 20000;
+// Vega remuxes a bounded local MKV before the native player sees any source.
+// That preparation is owned by the native module, which reports a real failure
+// through the bridge. The web watchdog is only a last-resort safety net here.
+const VEGA_NATIVE_SEGMENT_STARTUP_STALL_TIMEOUT_MS = 120000;
 // Less than this between two stall checks (12 s apart) while the swarm is paused
 // is trickle traffic, not a reader consuming data.
 const STALLED_READER_MIN_DOWNLOAD_BYTES = 1024 * 1024;
@@ -149,7 +153,7 @@ export function createPlayerScreenMethods37() {
           return TIZEN_AVPLAY_DIRECT_STARTUP_STALL_TIMEOUT_MS;
         }
         if (Environment.isVega?.()) {
-          return 18000;
+          return VEGA_NATIVE_SEGMENT_STARTUP_STALL_TIMEOUT_MS;
         }
         if (Environment.isTizen() || Environment.isWebOS()) {
           return playbackEngine.endsWith("avplay") ? 60000 : 45000;

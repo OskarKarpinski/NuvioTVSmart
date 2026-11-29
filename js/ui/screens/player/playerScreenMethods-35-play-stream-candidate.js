@@ -27,7 +27,8 @@ export function createPlayerScreenMethods35() {
     flattenStreamGroups,
     mergeStreamItems,
     PlayerSettingsStore,
-    addonRepository
+    addonRepository,
+    Environment
   } = internals;
 
   return {
@@ -420,6 +421,12 @@ export function createPlayerScreenMethods35() {
     scheduleSourceStartupTimeout() {
       clearTimeout(this.sourceStartupTimeoutTimer);
       this.sourceStartupTimeoutTimer = null;
+      // On Vega the native module prepares a bounded MKV before playback can
+      // start. Switching sources after a fixed 15 s would abandon a healthy
+      // build; the native module already reports genuine failures.
+      if (Environment.isVega?.()) {
+        return;
+      }
       const settings = PlayerSettingsStore.get();
       if (!isSourceFallbackActive(settings) || !this.autoSelectedSourceKey) {
         return;
