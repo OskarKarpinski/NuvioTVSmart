@@ -69,7 +69,7 @@ export function createPlayerVideoLifecycleHandlers(video, isTizenAvPlayPlayback)
         this.loadingVisible = true;
         this.updateLoadingVisibility();
         this.updateUiTick();
-        this.schedulePlaybackStallGuard({ timeoutMs: 12000 });
+        Environment.isVega?.() ? this.schedulePlaybackStallGuard() : this.schedulePlaybackStallGuard({ timeoutMs: 12000 });
         this.scheduleLoadingCompletionCheck(250);
         return;
       }
@@ -107,7 +107,7 @@ export function createPlayerVideoLifecycleHandlers(video, isTizenAvPlayPlayback)
       this.sourcesError = "";
       this.paused = false;
       this.updateMediaSessionPlaybackState();
-      this.schedulePlaybackStallGuard({ timeoutMs: 12000 });
+      Environment.isVega?.() ? this.schedulePlaybackStallGuard() : this.schedulePlaybackStallGuard({ timeoutMs: 12000 });
       this.scheduleLoadingCompletionCheck(250);
       this.updateUiTick();
       return;
