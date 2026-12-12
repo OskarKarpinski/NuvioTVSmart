@@ -667,6 +667,11 @@
     <string name="player_loading_buffering">Buforowanie…</string>
     <string name="player_error_title">Błąd odtwarzania</string>
     <string name="player_error_details">Szczegóły błędu odtwarzania</string>
+    <string name="player_error_dump_logs">Pokaż logi</string>
+    <string name="player_error_hide_logs">Ukryj logi</string>
+    <string name="player_error_logs_scroll_hint">↑/↓ — przewijanie</string>
+    <string name="player_audio_unavailable_hint">Ścieżka audio jest zaszyfrowana, a brakuje klucza DRM. Możesz obejrzeć wideo bez dźwięku.</string>
+    <string name="player_play_without_audio">Odtwórz bez dźwięku</string>
     <string name="player_go_back">Wróć</string>
     <string name="player_speed_title">Prędkość odtwarzania</string>
     <string name="player_more_actions_title">Więcej opcji</string>

@@ -51,6 +51,8 @@ function getKeyCodeFromName(keyName) {
     mediastop: 413,
     mediafastforward: 417,
     mediarewind: 412,
+    mediakfastforward: 228,
+    mediakrewind: 227,
     mediatracknext: 176,
     mediatrackprevious: 177
   };
@@ -95,7 +97,7 @@ function isMediaKeyEvent(event, normalizedCode = null) {
     return true;
   }
   const mediaCodes = [
-    179, 10252, 415, 19, 413, 178, 417, 412, 176, 177, 85, 126, 127, 86, 87, 88, 89, 90
+    179, 10252, 415, 19, 413, 178, 417, 412, 227, 228, 176, 177, 85, 126, 127, 86, 87, 88, 89, 90
   ];
   return mediaCodes.includes(effectiveCode) || mediaCodes.includes(rawCode);
 }

@@ -308,10 +308,10 @@ export function createPlayerScreenMethods18() {
                     return `
               <div class="player-startup-error-logs" data-player-error-logs tabindex="-1" aria-label="Nuvio diagnostic logs">
                 <div class="player-startup-error-logs-title">
-                  ${escapeHtml(t("player_error_dump_logs", {}, "Zrzut logów"))} (${from + 1}-${Math.min(from + 6, logLines.length)}/${logLines.length})
+                  ${escapeHtml(t("player_error_dump_logs", {}, "Show logs"))} (${from + 1}-${Math.min(from + 6, logLines.length)}/${logLines.length})
                 </div>
                 ${visibleLines.map((line) => `<div>${escapeHtml(line)}</div>`).join("")}
-                <div class="player-startup-error-logs-hint">↑/↓ — przewijanie</div>
+                <div class="player-startup-error-logs-hint">${escapeHtml(t("player_error_logs_scroll_hint", {}, "↑/↓ to scroll"))}</div>
               </div>
             `;
                   })()
@@ -324,14 +324,14 @@ export function createPlayerScreenMethods18() {
                     action === "playWithoutAudio"
                       ? t("player_play_without_audio", {}, "Play anyway without audio")
                       : action === "sources"
-                        ? t("sources_title", {}, "Wybierz inne źródło")
+                        ? t("sources_title", {}, "Sources")
                         : action === "dumpLogs"
                           ? this.startupErrorLogsVisible
                             ? t("player_error_hide_logs", {}, "Ukryj logi")
-                            : t("player_error_dump_logs", {}, "Zrzut logów")
+                            : t("player_error_dump_logs", {}, "Show logs")
                           : action === "back"
-                            ? t("player_go_back", {}, "Wróć")
-                            : t("retry", {}, "Spróbuj ponownie");
+                            ? t("player_go_back", {}, "Go Back")
+                            : t("action_retry", {}, "Retry");
                   return `<button class="player-startup-error-button focusable${index === 0 ? " is-primary focused" : ""}" type="button" tabindex="-1" data-player-error-action="${action}" data-player-error-index="${index}">${escapeHtml(label)}</button>`;
                 })
                 .join("")}
