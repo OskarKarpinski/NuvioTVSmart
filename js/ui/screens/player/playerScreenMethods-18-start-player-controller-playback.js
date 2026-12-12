@@ -77,7 +77,7 @@ export function createPlayerScreenMethods18() {
           return;
         }
         this.sourcesError = this.formatPlaybackErrorForSources(
-          `${this.mediaErrorMessage(mediaErrorCode, detail, candidate)}. Choose another source manually.`,
+          `${this.mediaErrorMessage(mediaErrorCode, detail, candidate)}. ${t("player_error_choose_source_manually", {}, "Choose another source manually.")}`,
           {
             mediaErrorCode,
             detail,
@@ -219,26 +219,28 @@ export function createPlayerScreenMethods18() {
           ? avplayDiagnostic.diagnosticLogs
           : [];
 
-      push(`Nuvio Vega diagnostics - ${new Date().toISOString()}`);
-      push(`Message: ${this.startupErrorMessage}`);
-      push(`Reason: ${this.startupErrorReason || avplayDiagnostic.reason || eventDetail.nativeReason || "unknown"}`);
-      push(`Media code: ${this.getPlaybackErrorCodeLabel(this.startupErrorMediaCode)}`);
-      push("Details:");
+      push(`${t("player_diag_log_title", {}, "Nuvio Vega diagnostics")} - ${new Date().toISOString()}`);
+      push(`${t("player_diag_log_message", {}, "Message")}: ${this.startupErrorMessage}`);
+      push(
+        `${t("player_diag_log_reason", {}, "Reason")}: ${this.startupErrorReason || avplayDiagnostic.reason || eventDetail.nativeReason || "unknown"}`
+      );
+      push(`${t("player_diag_log_media_code", {}, "Media code")}: ${this.getPlaybackErrorCodeLabel(this.startupErrorMediaCode)}`);
+      push(`${t("player_diag_log_details", {}, "Details")}:`);
       (Array.isArray(this.startupErrorDetails) ? this.startupErrorDetails : [])
         .filter((line) => !String(line || "").startsWith("Native logs"))
         .forEach(push);
       if (nativeLogs.length) {
-        push(`Native player log (${nativeLogs.length} entries):`);
+        push(`${t("player_diag_log_native", {}, "Native player log")} (${nativeLogs.length}):`);
         nativeLogs.forEach(push);
       }
       try {
         const consoleEvents = getConsoleDebugEvents().slice(-60);
         if (consoleEvents.length) {
-          push(`Console buffer (${consoleEvents.length} entries):`);
+          push(`${t("player_diag_log_console", {}, "Console buffer")} (${consoleEvents.length}):`);
           consoleEvents.forEach((entry) => push(`${entry.isoTime} [${entry.level}] ${entry.message}`));
         }
       } catch (_) {
-        push("Console buffer unavailable");
+        push(t("player_diag_log_console_unavailable", {}, "Console buffer unavailable"));
       }
       return lines;
     },
@@ -306,7 +308,7 @@ export function createPlayerScreenMethods18() {
                     const from = this.startupErrorLogScroll || 0;
                     const visibleLines = logLines.slice(from, from + 6);
                     return `
-              <div class="player-startup-error-logs" data-player-error-logs tabindex="-1" aria-label="Nuvio diagnostic logs">
+              <div class="player-startup-error-logs" data-player-error-logs tabindex="-1" aria-label="${escapeHtml(t("player_error_logs_aria", {}, "Nuvio diagnostic logs"))}">
                 <div class="player-startup-error-logs-title">
                   ${escapeHtml(t("player_error_dump_logs", {}, "Show logs"))} (${from + 1}-${Math.min(from + 6, logLines.length)}/${logLines.length})
                 </div>

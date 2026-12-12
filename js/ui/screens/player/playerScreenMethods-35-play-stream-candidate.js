@@ -108,7 +108,8 @@ export function createPlayerScreenMethods35() {
         const canUseEngineFs = WebOsEngineFsResolver.canResolveStream(streamCandidate);
         const canUseTizenP2p = TizenStreamingServerResolver.canResolveStream(streamCandidate);
         const canResolveP2p = canUseEngineFs || canUseTizenP2p;
-        const tizenP2pUnsupported = TizenStreamingServerResolver.isUnsupportedOnCurrentTizen(streamCandidate);
+        const tizenP2pUnsupported =
+          TizenStreamingServerResolver.isUnsupportedOnCurrentTizen(streamCandidate) || Environment.isVega?.() === true;
         const p2pEnabled = Boolean(TorrentSettingsStore.get().p2pEnabled);
         const canUseP2p = p2pEnabled && canResolveP2p;
         let fallbackError = "";

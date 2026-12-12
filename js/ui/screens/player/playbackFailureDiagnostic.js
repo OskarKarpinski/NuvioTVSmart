@@ -1,7 +1,10 @@
 /* eslint-disable no-unused-vars */
+import { I18n } from "../../../i18n/index.js";
+
+const T = (key, fallback, params = {}) => I18n.t(key, params, { fallback });
 
 /**
- * Analizuje tekst nazwy/tytułu wydania oraz URL w celu wykrycia formatu i kodeków.
+ * Detects container, codecs and release quality from a title and URL.
  */
 export function analyzeStreamCodecs(text = "", url = "") {
   const combined = `${text} ${url}`.toUpperCase();
@@ -14,7 +17,7 @@ export function analyzeStreamCodecs(text = "", url = "") {
     sourceQuality: ""
   };
 
-  // Rozdzielczość
+  // Resolution
   if (combined.includes("2160P") || combined.includes("4K") || combined.includes("UHD")) {
     info.resolution = "4K UHD (2160p)";
   } else if (combined.includes("1080P") || combined.includes("FHD")) {
@@ -25,9 +28,9 @@ export function analyzeStreamCodecs(text = "", url = "") {
     info.resolution = "480p SD";
   }
 
-  // Jakość wydania
+  // Release quality
   if (combined.includes("REMUX")) {
-    info.sourceQuality = "Remux (bezstratny)";
+    info.sourceQuality = T("player_diag_remux_lossless", "Remux (lossless)");
   } else if (
     combined.includes("BLURAY") ||
     combined.includes("BLU-RAY") ||
@@ -42,7 +45,7 @@ export function analyzeStreamCodecs(text = "", url = "") {
     info.sourceQuality = "HDTV";
   }
 
-  // Kodeki Audio
+  // Audio codecs
   if (
     combined.includes("DTS-HD") ||
     combined.includes("DTS HD") ||
@@ -84,7 +87,7 @@ export function analyzeStreamCodecs(text = "", url = "") {
     info.audio.push("Opus");
   }
 
-  // Kodeki Wideo
+  // Video codecs
   if (
     combined.includes("HEVC") ||
     combined.includes("H265") ||
@@ -136,7 +139,7 @@ export function analyzeStreamCodecs(text = "", url = "") {
 }
 
 /**
- * Wyciąga domenę/host z adresu URL.
+ * Extracts the host name from a URL.
  */
 export function extractHostName(url = "") {
   try {
@@ -148,7 +151,7 @@ export function extractHostName(url = "") {
 }
 
 /**
- * Przeprowadza dokładną diagnozę przyczyny błędu odtwarzania.
+ * Builds a detailed, user-facing diagnosis for a playback failure.
  */
 export function diagnosePlaybackFailure({
   mediaErrorCode = 0,
@@ -168,33 +171,45 @@ export function diagnosePlaybackFailure({
     platform === "vega" || (typeof window !== "undefined" && window.__NUVIO_PLATFORM__ === "vega");
   const host = extractHostName(playbackUrl || candidate?.url);
 
-  // 1. Brak sieci lokalnej
+  // 1. Offline device
   if (online === false) {
     return {
       category: "internet",
-      badge: "Brak połączenia z Internetem",
+      badge: T("player_diag_offline_badge", "No internet connection"),
       icon: "🌐",
-      title: "Problem z siecią lokalną",
-      explanation:
-        "Telewizor nie ma aktywnego połączenia z Internetem. Sprawdź stan sieci Wi-Fi w ustawieniach Fire TV.",
-      recommendation:
-        "Upewnij się, że urządzenie jest podłączone do Internetu, i spróbuj ponownie.",
+      title: T("player_diag_offline_title", "Local network problem"),
+      explanation: T(
+        "player_diag_offline_explanation",
+        "The TV is not connected to the internet. Check the Wi-Fi connection in Fire TV settings."
+      ),
+      recommendation: T(
+        "player_diag_offline_recommendation",
+        "Make sure the device is online, then try again."
+      ),
       host,
       codecs
     };
   }
 
-  // 2. Błędy serwera / Debrid / Hosta
+  // 2. Server / Debrid / host errors
   if (parsedHttpStatus === 401 || parsedHttpStatus === 403) {
     return {
       category: "host",
-      badge: `Odmowa dostępu (HTTP ${parsedHttpStatus})`,
+      badge: T("player_diag_access_denied_badge", "Access denied (HTTP %1$s)", {
+        status: parsedHttpStatus
+      }),
       icon: "🔒",
-      title: "Odmowa dostępu do serwera (HTTP " + parsedHttpStatus + ")",
-      explanation:
-        "Serwer źródłowy odrzucił żądanie odtwarzania. Link bezpośredni wygasł lub Twoje konto Real-Debrid / AllDebrid wymaga ponownej autoryzacji.",
-      recommendation:
-        "Wybierz inne źródło z listy lub odśwież autoryzację konta Debrid w ustawieniach wtyczki.",
+      title: T("player_diag_access_denied_title", "Server access denied (HTTP %1$s)", {
+        status: parsedHttpStatus
+      }),
+      explanation: T(
+        "player_diag_access_denied_explanation",
+        "The source server rejected playback. The direct link expired, or your Real-Debrid / AllDebrid account needs re-authorization."
+      ),
+      recommendation: T(
+        "player_diag_access_denied_recommendation",
+        "Choose another source, or refresh the Debrid account in addon settings."
+      ),
       host,
       codecs
     };
@@ -202,13 +217,19 @@ export function diagnosePlaybackFailure({
   if (parsedHttpStatus === 404 || parsedHttpStatus === 410) {
     return {
       category: "host",
-      badge: `Plik niedostępny (HTTP ${parsedHttpStatus})`,
+      badge: T("player_diag_file_missing_badge", "File unavailable (HTTP %1$s)", {
+        status: parsedHttpStatus
+      }),
       icon: "📡",
-      title: "Plik nie istnieje na serwerze",
-      explanation:
-        "Serwer zgłosił, że ten plik wideo nie istnieje lub torrent nie jest scache'owany w chmurze (un-cached).",
-      recommendation:
-        "Wybierz inne źródło, najlepiej oznaczone jako zbuforowane [RD+] lub z dużą liczbą seedów.",
+      title: T("player_diag_file_missing_title", "File does not exist on the server"),
+      explanation: T(
+        "player_diag_file_missing_explanation",
+        "The server reports that this video file does not exist, or the torrent is not cached in the cloud."
+      ),
+      recommendation: T(
+        "player_diag_file_missing_recommendation",
+        "Choose another source, preferably one marked as cached [RD+] or with many seeders."
+      ),
       host,
       codecs
     };
@@ -216,17 +237,26 @@ export function diagnosePlaybackFailure({
   if (parsedHttpStatus >= 500 && parsedHttpStatus <= 599) {
     return {
       category: "host",
-      badge: `Awaria serwera (HTTP ${parsedHttpStatus})`,
+      badge: T("player_diag_server_error_badge", "Server error (HTTP %1$s)", {
+        status: parsedHttpStatus
+      }),
       icon: "⚠️",
-      title: "Tymczasowa awaria serwera źródłowego",
-      explanation: `Serwer udostępniający wideo zgłosił błąd wewnętrzny (HTTP ${parsedHttpStatus}). Serwer może być przeciążony.`,
-      recommendation: "Wybierz inne źródło pochodzące od innego dostawcy/serwera.",
+      title: T("player_diag_server_error_title", "Temporary source server failure"),
+      explanation: T(
+        "player_diag_server_error_explanation",
+        "The video host reported an internal error (HTTP %1$s). The server may be overloaded.",
+        { status: parsedHttpStatus }
+      ),
+      recommendation: T(
+        "player_diag_server_error_recommendation",
+        "Choose a source from a different provider/server."
+      ),
       host,
       codecs
     };
   }
 
-  // 3. Niezgodność kodeków na Fire TV (np. DTS-HD, Dolby TrueHD, Dolby Vision, E-AC3/DDP)
+  // 3. Codec mismatch on Fire TV (DTS-HD, TrueHD, Dolby Vision, E-AC3/DDP)
   const hasDovi = codecs.hdr.some((h) => h.includes("Dolby Vision"));
   const normalizedRuntimeDetail =
     typeof runtimeDetail === "string" ? runtimeDetail.toLowerCase() : "";
@@ -279,23 +309,32 @@ export function diagnosePlaybackFailure({
     if (signatureHasTrueHd) signedAudioCodecs.push("Dolby TrueHD");
     const signedCodecText = signedAudioCodecs.length ? signedAudioCodecs.join(", ") : "";
     const title = eac3PipelineSignature
-      ? "Błąd dekodowania audio: E-AC3/DDP (Dolby Digital Plus)"
+      ? T("player_diag_audio_eac3_title", "Audio decoding error: E-AC3/DDP (Dolby Digital Plus)")
       : signatureHasDts
-        ? "Błąd dekodowania audio: DTS / DTS-HD"
+        ? T("player_diag_audio_dts_title", "Audio decoding error: DTS / DTS-HD")
         : signatureHasTrueHd
-          ? "Błąd dekodowania audio: Dolby TrueHD"
-          : "Błąd dekodowania audio w natywnym odtwarzaczu";
+          ? T("player_diag_audio_truehd_title", "Audio decoding error: Dolby TrueHD")
+          : T("player_diag_audio_generic_title", "Audio decoding error in the native player");
     const explanation = signedCodecText
-      ? `Natywny potok Vega OS zgłosił błąd dekodera audio dla: ${signedCodecText}. Potok zatrzymał się przed rozpoczęciem odtwarzania, mimo że źródło mogło zostać wcześniej zremuksowane.`
-      : "Natywny potok GStreamer nie zdołał połączyć dekodera audio i zatrzymał się przed rozpoczęciem odtwarzania.";
+      ? T(
+          "player_diag_audio_codec_explanation",
+          "The native Vega OS pipeline reported an audio decoder error for: %1$s. It stopped before playback, even though the source may have been remuxed.",
+          { codecs: signedCodecText }
+        )
+      : T(
+          "player_diag_audio_generic_explanation",
+          "The native GStreamer pipeline could not link the audio decoder and stopped before playback."
+        );
     return {
       category: "format",
-      badge: "Błąd dekodowania audio",
+      badge: T("player_diag_audio_badge", "Audio decoding error"),
       icon: "🔊",
       title,
       explanation,
-      recommendation:
-        "Wybierz wydanie z dźwiękiem AAC lub stereo. Jeśli chcesz zachować DDP, włącz passthrough Dolby w ustawieniach dźwięku Fire TV i podłącz telewizor/amplituner obsługujący Dolby Digital Plus.",
+      recommendation: T(
+        "player_diag_audio_recommendation",
+        "Choose a release with AAC or stereo audio. To keep DDP, enable Dolby passthrough in Fire TV sound settings and use a TV/receiver that supports Dolby Digital Plus."
+      ),
       host,
       codecs
     };
@@ -304,12 +343,17 @@ export function diagnosePlaybackFailure({
   if (hasDovi && isVega) {
     return {
       category: "format",
-      badge: "Nieobsługiwany profil wideo",
+      badge: T("player_diag_dovi_badge", "Unsupported video profile"),
       icon: "🎞️",
-      title: "Format wymagający innej ścieżki wideo",
-      explanation:
-        "To wydanie zawiera Dolby Vision (profil DV), którego natywny odtwarzacz Vega OS nie dekoduje lokalnie.",
-      recommendation: "Wybierz wydanie w HDR10 lub SDR bez profilu Dolby Vision.",
+      title: T("player_diag_dovi_title", "Format needs a different video path"),
+      explanation: T(
+        "player_diag_dovi_explanation",
+        "This release contains Dolby Vision (DV profile), which the native Vega OS player cannot decode locally."
+      ),
+      recommendation: T(
+        "player_diag_dovi_recommendation",
+        "Choose an HDR10 or SDR release without Dolby Vision."
+      ),
       host,
       codecs
     };
@@ -318,60 +362,85 @@ export function diagnosePlaybackFailure({
   if (isCodecUnsupported) {
     return {
       category: "format",
-      badge: "Błąd dekodera wideo/audio",
+      badge: T("player_diag_format_badge", "Video/audio decoder error"),
       icon: "🎞️",
-      title: "Odtwarzacz nie obsługuje tego strumienia",
+      title: T("player_diag_format_title", "The player does not support this stream"),
       explanation: isPrerollTimeout
-        ? "Natywny potok odtwarzania Vega OS zawiesił się podczas inicjalizacji dekoderów (preroll timeout). Najczęściej oznacza to nieobsługiwaną ścieżkę audio lub błąd kontenera."
-        : `Odtwarzacz systemowy zgłosił brak zgodności kodeka lub kontenera wideo (kod błędu: ${mediaErrorCode}).`,
-      recommendation: "Wybierz źródło w formacie MP4 lub z kodekiem H.264/HEVC i dźwiękiem AAC.",
+        ? T(
+            "player_diag_format_preroll_explanation",
+            "The native Vega OS pipeline stalled while initializing decoders (preroll timeout). This usually means an unsupported audio track or a container error."
+          )
+        : T(
+            "player_diag_format_code_explanation",
+            "The system player reported an unsupported video codec or container (error code: %1$s).",
+            { code: mediaErrorCode }
+          ),
+      recommendation: T(
+        "player_diag_format_recommendation",
+        "Choose an MP4 source, or H.264/HEVC video with AAC audio."
+      ),
       host,
       codecs
     };
   }
 
-  // 4. Przekroczenie limitu czasu (Startup Stall)
+  // 4. Startup stall
   if (reason === "startup-stall") {
     return {
       category: "stall",
-      badge: "Brak danych od serwera (Stall)",
+      badge: T("player_diag_stall_badge", "No data from server (stall)"),
       icon: "⏱️",
-      title: "Serwer nie rozpoczął transmisji wideo",
-      explanation:
-        "Odtwarzacz połączył się z adresem, ale nie otrzymał gotowych klatek do odtworzenia (odebrano 0 klatek). Najczęściej oznacza to przeciążony host, zawieszony strumień lub nieobsługiwany format audio/MKV.",
-      recommendation: "Wybierz inne źródło z listy lub wybierz mniejszy plik/inne wydanie.",
+      title: T("player_diag_stall_title", "The server did not start streaming video"),
+      explanation: T(
+        "player_diag_stall_explanation",
+        "The player connected, but received no playable frames. This usually means an overloaded host, a stuck stream, or an unsupported audio/MKV format."
+      ),
+      recommendation: T(
+        "player_diag_stall_recommendation",
+        "Choose another source, or a smaller file/release."
+      ),
       host,
       codecs
     };
   }
 
-  // 5. Błąd połączenia sieciowego podczas odtwarzania
+  // 5. Network failure during playback
   if (
     mediaErrorCode === 2 ||
     (typeof runtimeDetail === "string" && runtimeDetail.includes("network"))
   ) {
     return {
       category: "network",
-      badge: "Błąd połączenia z serwerem",
+      badge: T("player_diag_network_badge", "Server connection error"),
       icon: "⚡",
-      title: "Przerwane połączenie z serwerem źródłowym",
-      explanation:
-        "Wystąpił błąd transferu danych podczas łączenia z hostem. Serwer mógł zamknąć połączenie lub przepustowość łącza jest zbyt niska.",
-      recommendation: "Wybierz inne źródło lub zrestartuj połączenie z siecią.",
+      title: T("player_diag_network_title", "Source server connection lost"),
+      explanation: T(
+        "player_diag_network_explanation",
+        "A data transfer error occurred while connecting to the host. The server may have closed the connection, or the link is too slow."
+      ),
+      recommendation: T(
+        "player_diag_network_recommendation",
+        "Choose another source, or reconnect to the network."
+      ),
       host,
       codecs
     };
   }
 
-  // 6. Domyślny
+  // 6. Fallback
   return {
     category: "unknown",
-    badge: "Błąd odtwarzania",
+    badge: T("player_diag_unknown_badge", "Playback error"),
     icon: "❓",
-    title: "Nie udało się uruchomić strumienia",
-    explanation:
-      "Wystąpił nieoczekiwany problem z odtworzeniem wybranego materiału. Sprawdź poniższe parametry źródła.",
-    recommendation: "Wybierz inne źródło z listy dostępnych strumieni.",
+    title: T("player_diag_unknown_title", "Could not start the stream"),
+    explanation: T(
+      "player_diag_unknown_explanation",
+      "An unexpected problem occurred while starting this item. Check the source details below."
+    ),
+    recommendation: T(
+      "player_diag_unknown_recommendation",
+      "Choose another source from the available streams."
+    ),
     host,
     codecs
   };

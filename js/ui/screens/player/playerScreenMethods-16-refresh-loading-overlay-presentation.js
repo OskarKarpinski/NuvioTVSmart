@@ -198,10 +198,10 @@ export function createPlayerScreenMethods16() {
     },
     getPlaybackErrorCodeLabel(mediaErrorCode = 0) {
       const code = Number(mediaErrorCode || 0);
-      if (code === 1) return "1 aborted";
-      if (code === 2) return "2 network";
-      if (code === 3) return "3 decode";
-      if (code === 4) return "4 source not supported";
+      if (code === 1) return t("player_error_code_aborted", {}, "1 aborted");
+      if (code === 2) return t("player_error_code_network", {}, "2 network");
+      if (code === 3) return t("player_error_code_decode", {}, "3 decode");
+      if (code === 4) return t("player_error_code_unsupported", {}, "4 source not supported");
       return code > 0 ? String(code) : "";
     },
     getPlaybackEventErrorDetail(eventDetail = {}) {

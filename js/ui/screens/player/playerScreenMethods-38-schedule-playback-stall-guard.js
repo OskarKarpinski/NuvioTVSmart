@@ -283,7 +283,7 @@ export function createPlayerScreenMethods38() {
           const sourceCandidate = this.getStreamCandidateByUrl(this.activePlaybackUrl) || this.getCurrentStreamCandidate();
           const mediaErrorCode = Number(PlayerController.getLastPlaybackErrorCode?.() || 0);
           this.sourcesError = this.formatPlaybackErrorForSources(
-            `${this.mediaErrorMessage(mediaErrorCode, terminalHlsErrorDetail, sourceCandidate)}. Choose another source manually.`,
+            `${this.mediaErrorMessage(mediaErrorCode, terminalHlsErrorDetail, sourceCandidate)}. ${t("player_error_choose_source_manually", {}, "Choose another source manually.")}`,
             {
               mediaErrorCode,
               detail: terminalHlsErrorDetail,

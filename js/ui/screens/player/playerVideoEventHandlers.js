@@ -2,7 +2,7 @@
 import * as internals from "./playerScreenContext.js";
 
 export function createPlayerVideoEventHandlers(video, isTizenAvPlayPlayback) {
-  const { PlayerController, isExpiredStreamUrl, isTerminalHlsHttpStatus, logEngineFsDebug, claimEngineFsPlayback } = internals;
+  const { PlayerController, isExpiredStreamUrl, isTerminalHlsHttpStatus, logEngineFsDebug, claimEngineFsPlayback, t } = internals;
   const onWebOsAudioTrackSelectionChanged = (event) => {
     const detail = event?.detail || {};
     const status = String(detail?.status || "");
@@ -312,7 +312,7 @@ export function createPlayerVideoEventHandlers(video, isTizenAvPlayPlayback) {
     this.updateLoadingVisibility();
     this.setControlsVisible(true, { focus: false });
     this.sourcesError = this.formatPlaybackErrorForSources(
-      `${this.mediaErrorMessage(mediaErrorCode, playbackErrorDetail, currentSourceCandidate)}. Choose another source manually.`,
+      `${this.mediaErrorMessage(mediaErrorCode, playbackErrorDetail, currentSourceCandidate)}. ${t("player_error_choose_source_manually", {}, "Choose another source manually.")}`,
       {
         mediaErrorCode,
         detail: playbackErrorDetail,

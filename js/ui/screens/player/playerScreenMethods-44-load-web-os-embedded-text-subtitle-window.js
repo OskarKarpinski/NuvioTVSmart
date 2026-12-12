@@ -57,6 +57,11 @@ export function createPlayerScreenMethods44() {
 
   return {
     async loadWebOsEmbeddedTextSubtitleWindow(timeSeconds) {
+      // Vega renders embedded tracks through the native player, not through
+      // the webOS/Tizen companion-service extractor.
+      if (Environment.isVega?.()) {
+        return false;
+      }
       const track = this.webOsEmbeddedTextSubtitleTrack;
       const sourceUrl = this.getTrackProbeUrl();
       const sourceTrackId = Number(track?.sourceTrackId);

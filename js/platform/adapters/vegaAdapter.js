@@ -137,7 +137,15 @@ export function createVegaPlayerBridge() {
       return durationMs;
     },
 
-    setDisplayRect() {},
+    setDisplayRect(x, y, width, height) {
+      const rect = {
+        x: Math.max(0, Number(x) || 0),
+        y: Math.max(0, Number(y) || 0),
+        width: Math.max(1, Number(width) || 0),
+        height: Math.max(1, Number(height) || 0)
+      };
+      post("displayRect", { rect });
+    },
     setDisplayMethod() {},
     setStreamingProperty(prop, value) {
       if (prop && value != null) {

@@ -1,5 +1,6 @@
 /* eslint-disable no-unused-vars */
 import * as internals from "./settingsScreenContext.js";
+import { Environment } from "../../../platform/environment.js";
 import { AUTO_SYNC_TOLERANCE_OPTIONS_MS } from "../../../core/player/subtitleAutoSyncEngine.js";
 import { normalizeHdrBrightness } from "../../../core/player/hdrSubtitleStyle.js";
 import { DEFAULT_SUBTITLE_STYLE } from "../../../data/local/playerSettingsStore.js";
@@ -583,7 +584,7 @@ export function registerPlaybackActionsPart02(model) {
 
   if (model.experience?.mode === "ESSENTIAL") {
     const torrentSettings = model.torrent || TorrentSettingsStore.get();
-    const tizenP2pUnsupported = TizenCapabilities.isP2pUnsupported();
+    const tizenP2pUnsupported = TizenCapabilities.isP2pUnsupported() || Environment.isVega?.() === true;
     const p2pUnavailableSubtitle = tizenP2pUnsupported
       ? t("settings_p2p_unsupported_subtitle", {}, "Not supported on this TV.")
       : t("settings_p2p_subtitle");

@@ -1,5 +1,6 @@
 /* eslint-disable no-unused-vars */
 import * as internals from "./settingsScreenContext.js";
+import { Environment } from "../../../platform/environment.js";
 import { renderPlaybackGeneralBody } from "./settingsScreenPlaybackMarkup-01-general.js";
 import { renderPlaybackInterfaceBody } from "./settingsScreenPlaybackMarkup-03-interface.js";
 import { renderPlaybackAudioBody } from "./settingsScreenPlaybackMarkup-02-audio.js";
@@ -10,7 +11,7 @@ export function renderPlaybackSectionMarkup(model) {
   const { TorrentSettingsStore, P2pCacheService, Platform, TizenCapabilities, SECTION_META, t } = internals;
   const expanded = this.expandedSections.playback;
   const torrentSettings = model.torrent || TorrentSettingsStore.get();
-  const tizenP2pUnsupported = TizenCapabilities.isP2pUnsupported();
+  const tizenP2pUnsupported = TizenCapabilities.isP2pUnsupported() || Environment.isVega?.() === true;
   const p2pUnavailableSubtitle = tizenP2pUnsupported
     ? t("settings_p2p_unsupported_subtitle", {}, "Not supported on this TV.")
     : t("settings_p2p_subtitle");

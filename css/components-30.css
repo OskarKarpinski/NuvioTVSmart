@@ -126,6 +126,9 @@
 .player-startup-error-shell {
   width: min(94vw, 1856px);
   max-height: 100%;
+  overflow-y: auto;
+  padding: 8px 12px 24px;
+  scrollbar-width: thin;
   text-align: center;
   display: flex;
   flex-direction: column;
@@ -279,11 +282,11 @@
 
 .player-startup-error-details {
   width: 100%;
-  max-height: none;
-  overflow: visible;
-  padding: 0;
-  color: rgba(255, 255, 255, 0.72);
-  font-size: clamp(11px, 1vw, 16px);
+  max-height: 18vh;
+  overflow-y: auto;
+  padding: 0 8px;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: clamp(14px, 1.1vw, 18px);
   line-height: 1.35;
   text-align: center;
   word-break: break-word;
@@ -343,8 +346,8 @@
   background: rgba(4, 8, 16, 0.92);
   color: #dce6f2;
   font-family: monospace;
-  font-size: 15px;
-  line-height: 1.45;
+  font-size: clamp(16px, 1.05vw, 18px);
+  line-height: 1.5;
   text-align: left;
   pointer-events: auto;
 }
@@ -358,7 +361,7 @@
 .player-startup-error-logs-hint {
   margin-top: 8px;
   color: #a8b6c8;
-  font-size: 13px;
+  font-size: clamp(14px, 0.95vw, 16px);
 }
 
 .player-torrent-overlay {

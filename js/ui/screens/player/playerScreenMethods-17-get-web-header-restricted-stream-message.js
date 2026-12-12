@@ -181,7 +181,9 @@ export function createPlayerScreenMethods17() {
     formatPlaybackErrorForSources(message = "", options = {}) {
       const baseMessage = String(message || "").trim() || t("player_error_playback_fallback", {}, "Playback error");
       const detailLines = this.getPlaybackErrorDetailLines(options);
-      return detailLines.length ? `${baseMessage}\n\nDetails\n${detailLines.join("\n")}` : baseMessage;
+      return detailLines.length
+        ? `${baseMessage}\n\n${t("player_error_details_heading", {}, "Details")}\n${detailLines.join("\n")}`
+        : baseMessage;
     },
     showStartupError(
       message = "",

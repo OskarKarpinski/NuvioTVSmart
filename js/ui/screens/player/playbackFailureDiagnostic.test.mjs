@@ -10,7 +10,7 @@ test("analyzeStreamCodecs detects DTS, HEVC 10-bit, 1080p, MKV and Remux", () =>
   const title = "Mr.Robot.S01E01.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1.mkv";
   const codecs = analyzeStreamCodecs(title, "https://debrid.example.com/file.mkv");
   assert.equal(codecs.resolution, "1080p FHD");
-  assert.equal(codecs.sourceQuality, "Remux (bezstratny)");
+  assert.equal(codecs.sourceQuality, "Remux (lossless)");
   assert.equal(codecs.container, "MKV");
   assert.ok(codecs.audio.includes("DTS-HD MA"));
   assert.ok(codecs.video.includes("H.264 (AVC)"));
@@ -47,7 +47,7 @@ test("diagnosePlaybackFailure identifies startup stall", () => {
     playbackUrl: "https://source.example.com/stream.mp4"
   });
   assert.equal(result.category, "stall");
-  assert.ok(result.badge.includes("Stall"));
+  assert.ok(result.badge.includes("stall"));
 });
 
 test("analyzeStreamCodecs does not treat DVDRip or .dev URL as Dolby Vision", () => {
@@ -99,6 +99,6 @@ test("diagnosePlaybackFailure uses native GStreamer audio signature, not only th
     platform: "vega"
   });
   assert.equal(result.category, "format");
-  assert.match(result.title, /Błąd dekodowania audio/);
+  assert.match(result.title, /Audio decoding error/);
   assert.ok(result.explanation.includes("E-AC3/DDP"));
 });
