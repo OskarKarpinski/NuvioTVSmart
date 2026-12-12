@@ -44,6 +44,7 @@ function patchWebOsMediaRuntimeCode(code, filename) {
   }
 
   source = require("../../tizen/runtime/proxy-redirect-report-patch.cjs")(source);
+  source = require("../../tizen/runtime/playback-user-agent-fallback-patch.cjs")(source);
   source = require("../../tizen/runtime/enginefs-cache-routes-patch.cjs")(source);
   source = require("../../tizen/runtime/enginefs-tracks-reader-patch.cjs")(source);
   source = patchWebOsPlaybackTransport(source);
@@ -145,6 +146,25 @@ function patchServerRequestRegistration(server, wrapRequestListener) {
   return server;
 }
 
+function isLoopbackAddress(value) {
+  var address = String(value || "")
+    .trim()
+    .toLowerCase();
+  if (!address) return false;
+  address = address.split("%", 1)[0];
+  if (address === "::1" || address === "0:0:0:0:0:0:0:1") return true;
+  address = address.replace(/^::ffff:/, "");
+  return /^127(?:\.\d{1,3}){3}$/.test(address);
+}
+
+function isLoopbackRequest(req) {
+  var socket = req && (req.socket || req.connection);
+  if (!socket) {
+    return true;
+  }
+  return isLoopbackAddress(socket.remoteAddress);
+}
+
 function installImageProxyHttpHook() {
   var originalCreateServer = http.createServer;
   var imageProxyHandler = createImageProxyHandler();
@@ -156,6 +176,15 @@ function installImageProxyHttpHook() {
     }
 
     var wrapped = function (req, res) {
+      if (!isLoopbackRequest(req)) {
+        if (res && !res.headersSent) {
+          res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+        }
+        if (res) {
+          res.end("Loopback clients only");
+        }
+        return;
+      }
       if (audioTranscode.handle(req, res)) return;
       if (supabaseProxyHandler(req, res)) {
         return;

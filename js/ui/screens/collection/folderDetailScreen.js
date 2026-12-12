@@ -30,9 +30,11 @@ import { renderModernHomeLayout } from "../home/modernHomeLayout.js";
 import {
   buildWatchedTitleIdSet,
   isTitleItemWatched,
+  renderTitleStatusBadge,
   renderTitleWatchedBadge
 } from "../../components/watchedTitleBadge.js";
 import { renderLoadingIndicator } from "../../components/loadingIndicator.js";
+import { I18n } from "../../../i18n/index.js";
 import { createFolderDetailScreenMethods01 } from "./folderDetailScreenMethods-01-get-route-state-key.js";
 import { createFolderDetailScreenMethods02 } from "./folderDetailScreenMethods-02-load-tab.js";
 import { createFolderDetailScreenMethods03 } from "./folderDetailScreenMethods-03-render.js";
@@ -72,8 +74,10 @@ export {
   renderModernHomeLayout,
   buildWatchedTitleIdSet,
   isTitleItemWatched,
+  renderTitleStatusBadge,
   renderTitleWatchedBadge,
-  renderLoadingIndicator
+  renderLoadingIndicator,
+  I18n
 };
 export * from "./folderDetailScreenHelpers-01-tmdb-api-url.js";
 export * from "./folderDetailScreenHelpers-02-build-fallback-streaming-sources.js";
@@ -90,6 +94,8 @@ export const FolderDetailScreen = {
   boundHomeFocusInHandler: null,
   boundHomeClickHandler: null,
   boundHomeMouseDownHandler: null,
+  boundHomeMouseUpHandler: null,
+  boundHomeMouseOutHandler: null,
   boundHomeMouseOverHandler: null,
   boundHomeWheelHandler: null,
   boundHomeEventContainer: null,

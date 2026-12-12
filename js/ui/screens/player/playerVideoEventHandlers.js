@@ -83,6 +83,8 @@ export function createPlayerVideoEventHandlers(video, isTizenAvPlayPlayback) {
     if (this.isStartupErrorVisible()) {
       return;
     }
+    const mountToken = this.playerMountToken;
+    const errorPlaybackUrl = this.activePlaybackUrl;
     this.seekLoading = false;
     this.bufferingActive = false;
     this.seekLoadingBaselineSeconds = null;
@@ -186,6 +188,9 @@ export function createPlayerVideoEventHandlers(video, isTizenAvPlayPlayback) {
     if (!this.hasPresentedPlaybackFrame && (mediaErrorCode === 2 || mediaErrorCode === 3 || mediaErrorCode === 4)) {
       if (currentEngineFsState) {
         const stats = await this.fetchCurrentEngineFsStats({ timeoutMs: 2500 });
+        if (!this.playerRouteActive || this.playerMountToken !== mountToken || this.activePlaybackUrl !== errorPlaybackUrl) {
+          return;
+        }
         if (this.shouldRetryEngineFsStartupError(stats)) {
           this.scheduleEngineFsStartupRetry({ mediaErrorCode, stats });
           return;
@@ -216,6 +221,25 @@ export function createPlayerVideoEventHandlers(video, isTizenAvPlayPlayback) {
       }
 
       if (!currentEngineFsState && this.retryTizenAvPlayThroughLocalProxy?.()) {
+        return;
+      }
+
+      // webOS 6 refuses an MKV that declares FLAC or Opus audio (#2085).
+      if (
+        !currentEngineFsState &&
+        mediaErrorCode === 4 &&
+        this.isCurrentSourceLikelyMkv(this.activePlaybackUrl, currentSourceCandidate) &&
+        (await PlayerController.startWebOsCompatibleAudioPlayback?.())
+      ) {
+        if (!this.playerRouteActive || this.playerMountToken !== mountToken || this.activePlaybackUrl !== errorPlaybackUrl) {
+          return;
+        }
+        this.lastPlaybackErrorAt = 0;
+        this.loadingVisible = true;
+        this.updateLoadingVisibility();
+        // The hidden tracks stay listed, as unsupported, like DTS without conversion.
+        this.embeddedAudioTracks = this.normalizeEmbeddedAudioTracks(this.embeddedAudioTracks.map((track) => track.raw));
+        this.refreshTrackDialogs();
         return;
       }
 
@@ -265,31 +289,14 @@ export function createPlayerVideoEventHandlers(video, isTizenAvPlayPlayback) {
       return;
     }
 
-    const isTizenAvPlayConnectionFailure =
+    const isTizenAvPlayRecoverableMidPlaybackError =
       isTizenAvPlayPlayback() &&
       !currentEngineFsState &&
       !terminalHlsHttpFailure &&
-      mediaErrorCode === 2 &&
-      avplayError === "player_error_connection_failed";
-    if (this.hasPresentedPlaybackFrame && isTizenAvPlayConnectionFailure && this.scheduleTizenAvPlayConnectionErrorRetry?.()) {
-      return;
-    }
-
-    if (this.hasPresentedPlaybackFrame && mediaErrorCode === 2 && Number(this.transientNetworkRetryCount || 0) < 2) {
-      this.transientNetworkRetryCount = Number(this.transientNetworkRetryCount || 0) + 1;
-      console.warn("Transient playback network error; attempting automatic reconnect", {
-        attempt: this.transientNetworkRetryCount,
-        url: this.activePlaybackUrl
-      });
-      if (this.currentTime > 0) {
-        this.pendingPlaybackRestore = {
-          timeSeconds: this.currentTime,
-          paused: false,
-          attempts: 0,
-          lastAttemptAt: 0
-        };
-      }
-      void this.playStreamCandidate(currentSourceCandidate, { preservePlaybackState: true });
+      ((mediaErrorCode === 2 &&
+        (avplayError === "player_error_connection_failed" || avplayError === "player_error_backend_disconnected")) ||
+        avplayError === "player_error_generic");
+    if (this.hasPresentedPlaybackFrame && isTizenAvPlayRecoverableMidPlaybackError && this.scheduleTizenAvPlayConnectionErrorRetry?.()) {
       return;
     }
 
@@ -303,31 +310,18 @@ export function createPlayerVideoEventHandlers(video, isTizenAvPlayPlayback) {
     this.paused = true;
     this.dismissPauseOverlay();
     this.updateLoadingVisibility();
-    if (this.currentTime > 0) {
-      this.pendingPlaybackRestore = {
-        timeSeconds: this.currentTime,
-        paused: false,
-        attempts: 0,
-        lastAttemptAt: 0
-      };
-    }
-    const midErrorMessage = `${this.mediaErrorMessage(mediaErrorCode, playbackErrorDetail, currentSourceCandidate)}.`;
-    this.showStartupError(midErrorMessage, {
-      mediaErrorCode,
-      detail: playbackErrorDetail,
-      eventDetail,
-      streamCandidate: currentSourceCandidate,
-      playbackUrl: this.activePlaybackUrl,
-      reason: "mid-playback-media-error"
-    });
-    this.sourcesError = this.formatPlaybackErrorForSources(`${midErrorMessage} Choose another source manually.`, {
-      mediaErrorCode,
-      detail: playbackErrorDetail,
-      eventDetail,
-      streamCandidate: currentSourceCandidate,
-      playbackUrl: this.activePlaybackUrl,
-      reason: "media-error"
-    });
+    this.setControlsVisible(true, { focus: false });
+    this.sourcesError = this.formatPlaybackErrorForSources(
+      `${this.mediaErrorMessage(mediaErrorCode, playbackErrorDetail, currentSourceCandidate)}. Choose another source manually.`,
+      {
+        mediaErrorCode,
+        detail: playbackErrorDetail,
+        eventDetail,
+        streamCandidate: currentSourceCandidate,
+        playbackUrl: this.activePlaybackUrl,
+        reason: "media-error"
+      }
+    );
     if (this.currentEngineFsStream) {
       logEngineFsDebug("EngineFS playback failed; keeping torrent alive until player exit or source change", {
         reason: "playback-error",

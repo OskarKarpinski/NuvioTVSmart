@@ -17,7 +17,8 @@ export function createRouterMethods02() {
     WEBOS_RESUME_ROUTE_TTL_MS,
     TIZEN_ROUTE_RETURN_BACK_GUARD_MS,
     WEBOS_NON_RESTORABLE_ROUTES,
-    getStackEntryRoute
+    getStackEntryRoute,
+    getStackEntryParams
   } = internals;
 
   return {
@@ -130,10 +131,19 @@ export function createRouterMethods02() {
       const navigationStart = ROUTER_PERF_DEBUG ? routerPerfNow() : 0;
 
       this.cancelPendingHistoryBackFallback?.();
+      // An explicit navigation supersedes any history traversal that has not
+      // completed yet, so its watchdog must not replay the old destination.
+      this.cancelPendingNavigationFallback?.();
+      this.pendingHistoryReturn = null;
+      this.pendingPostPlayNavigation = null;
 
       const fromHistory = Boolean(options?.fromHistory);
       const skipStackPush = Boolean(options?.skipStackPush);
       const replaceHistory = Boolean(options?.replaceHistory);
+      // Android popUpTo(previous, inclusive): the current route is replaced in
+      // history instead of staying underneath, so Back reaches the destination
+      // below it.
+      const dropCurrentRoute = Boolean(options?.dropCurrentRoute);
       const targetParams = params || {};
 
       const Screen = this.routes[routeName];
@@ -152,7 +162,7 @@ export function createRouterMethods02() {
 
       // Cleanup current
       const previousRoute = this.current;
-      const shouldSkipPush = skipStackPush || NON_BACKSTACK_ROUTES.has(previousRoute);
+      const shouldSkipPush = skipStackPush || dropCurrentRoute || NON_BACKSTACK_ROUTES.has(previousRoute);
       try {
         if (this.current && this.current !== routeName) {
           this.captureCurrentRouteState();
@@ -206,14 +216,16 @@ export function createRouterMethods02() {
           // Test fixtures build `internals` by hand and may omit the timing hook.
           markBootTiming?.(`first-route:${routeName}`);
         }
-        bootGuard.ready();
+        bootGuard.ready(routeName === "home" && Screen.isInitialHomeLoading);
       }
 
       if (window?.history && typeof window.history.pushState === "function") {
         const state = {
           route: this.current,
           params: this.currentParams,
-          previousRoute: previousRoute || null
+          // A dropped route is not in history anymore, so the entry left below
+          // this one is the new stack top.
+          previousRoute: (dropCurrentRoute ? getStackEntryRoute(this.stack[this.stack.length - 1]) : previousRoute) || null
         };
         if (!this.historyInitialized) {
           window.history.replaceState(state, "");
@@ -283,12 +295,18 @@ export function createRouterMethods02() {
           options: { ...navigateOptions, replaceHistory: false },
           sourceRoute: "player",
           expectedRoute: getStackEntryRoute(this.stack[this.stack.length - 1]),
+          // Kept so the lost-traversal fallback can rebuild the retained root's
+          // entry without depending on the browser having moved.
+          expectedParams: getStackEntryParams(this.stack[this.stack.length - 1]),
           requestedAt: Date.now()
         };
+        const pending = this.pendingPostPlayNavigation;
         try {
           window.history.go(-historySteps);
+          this.armPendingNavigationFallback?.(pending, "postPlay");
           return true;
         } catch (error) {
+          this.cancelPendingNavigationFallback?.();
           this.pendingPostPlayNavigation = null;
           console.warn("Failed to compact post-play browser history", error);
         }
@@ -298,6 +316,7 @@ export function createRouterMethods02() {
       return true;
     },
     async consumePendingPostPlayNavigation(state = null) {
+      this.cancelPendingNavigationFallback?.();
       const pending = this.pendingPostPlayNavigation;
       if (!pending) {
         return false;

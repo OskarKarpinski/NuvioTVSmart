@@ -26,8 +26,12 @@ export function createPlayerScreenMethods70() {
       const errorAction = target.closest?.("[data-player-error-action]");
       if (errorAction && this.isStartupErrorVisible()) {
         const action = String(errorAction.dataset.playerErrorAction || "");
+        if (action === "playWithoutAudio") {
+          await this.playCurrentStreamWithoutAudio?.();
+          return true;
+        }
         if (action === "back") {
-          this.navigateBackToStreamScreen();
+          this.navigateBackToStreamScreen({ forceSourceList: true });
           return true;
         }
         if (action === "retry") {
@@ -231,8 +235,9 @@ export function createPlayerScreenMethods70() {
         return true;
       }
       if (this.isStartupErrorVisible()) {
-        if (this.navigateBackToStreamScreen()) {
-          return true;
+        const backResult = this.navigateBackToStreamScreen({ forceSourceList: true });
+        if (backResult) {
+          return backResult;
         }
         Router.back();
         return true;

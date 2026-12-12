@@ -13,7 +13,7 @@ export function createPlayerControllerMethods08() {
   } = internals;
 
   return {
-    setAvPlayDisplayRect(rect = null, displayMethod = null, { honorRect = false } = {}) {
+    setAvPlayDisplayRect(rect = null, displayMethod = null, { honorRect = false, forceDisplayMethod = false } = {}) {
       const avplay = this.getAvPlay();
       if (!avplay) {
         return;
@@ -72,15 +72,28 @@ export function createPlayerControllerMethods08() {
           return;
         }
       }
+      const desiredDisplayMethod = this.avplayDisplayMethod || "PLAYER_DISPLAY_MODE_FULL_SCREEN";
+      // On Samsung Tizen (verified on Tizen 9 / AVPlay 7.0), calling
+      // setDisplayMethod() after setDisplayRect() resets a non-fullscreen
+      // display rect back to 1920x1080 and adds ~17 ms of blocking native IPC
+      // per animation frame. Always set the display method before the display
+      // rect and skip redundant calls while the active session already matches.
+      const shouldApplyDisplayMethod =
+        forceDisplayMethod || !Platform.isTizen() || this.appliedAvPlayDisplayMethod !== desiredDisplayMethod;
+      if (shouldApplyDisplayMethod) {
+        try {
+          if (typeof avplay.setDisplayMethod === "function") {
+            avplay.setDisplayMethod(desiredDisplayMethod);
+            this.appliedAvPlayDisplayMethod = desiredDisplayMethod;
+          }
+        } catch (_) {
+          // Ignore display-method failures and retry on the next geometry sync.
+        }
+      }
       try {
         avplay.setDisplayRect?.(targetRect.x, targetRect.y, targetRect.width, targetRect.height);
       } catch (_) {
         // Ignore display-rect failures.
-      }
-      try {
-        avplay.setDisplayMethod?.(this.avplayDisplayMethod || "PLAYER_DISPLAY_MODE_FULL_SCREEN");
-      } catch (_) {
-        // Ignore display-method failures.
       }
     },
     reapplyTizenAvPlayDisplayRect(delayMs = 0) {
@@ -90,7 +103,7 @@ export function createPlayerControllerMethods08() {
       const playToken = this.playRequestToken;
       const apply = () => {
         if (this.isUsingAvPlay() && this.playRequestToken === playToken) {
-          this.setAvPlayDisplayRect();
+          this.setAvPlayDisplayRect(null, null, { forceDisplayMethod: true });
         }
       };
       if (Number(delayMs || 0) > 0) {
@@ -105,6 +118,65 @@ export function createPlayerControllerMethods08() {
         this.avplayPreparedPollTimer = null;
       }
     },
+    hasActiveNativeAvPlaySession() {
+      if (this.avplayActive) {
+        return true;
+      }
+      const avplay = this.getAvPlay();
+      if (!avplay) {
+        return false;
+      }
+      try {
+        const state = String(avplay.getState?.() || "")
+          .trim()
+          .toUpperCase();
+        return Boolean(state && state !== "NONE");
+      } catch (_) {
+        return true;
+      }
+    },
+    closeNativeAvPlaySession(avplay = this.getAvPlay(), { clearListener = false } = {}) {
+      if (!avplay) {
+        return false;
+      }
+      try {
+        // Clear Samsung's native subtitle plane while AVPlay is still in a
+        // state where setSilentSubtitle() is valid. Otherwise a corrupted
+        // subtitle surface can remain visible after the player DOM is gone.
+        avplay.setSilentSubtitle?.(true);
+      } catch (_) {
+        // Continue with stop/close even when the firmware rejects the toggle.
+      }
+      if (clearListener) {
+        try {
+          avplay.setListener?.({});
+        } catch (_) {
+          // Ignore listener reset failures.
+        }
+      }
+      let state = "";
+      let stateReadFailed = false;
+      try {
+        state = String(avplay.getState?.() || "")
+          .trim()
+          .toUpperCase();
+      } catch (_) {
+        stateReadFailed = true;
+      }
+      if (stateReadFailed || !state || (state !== "NONE" && state !== "IDLE")) {
+        try {
+          avplay.stop?.();
+        } catch (_) {
+          // Ignore stop failures.
+        }
+      }
+      try {
+        avplay.close?.();
+      } catch (_) {
+        // Ignore close failures.
+      }
+      return true;
+    },
     teardownAvPlay() {
       this.clearAvPlayPreparedPoll();
       this.avplayPreparedHandled = false;
@@ -112,40 +184,16 @@ export function createPlayerControllerMethods08() {
       this.avplaySeekRequestToken = Number(this.avplaySeekRequestToken || 0) + 1;
       this.avplaySeekInFlight = false;
       this.avplayDisplayRectDeferred = false;
+      this.appliedAvPlayDisplayMethod = "";
       this.avplayDeferredSeekMs = 0;
       this.avplayStartAfterSeek = null;
+      this.avplayPauseAfterSeek = false;
+      this.avplayStartAfterHdrDimPaint = null;
       this.avplaySeekTraceDumped = false;
       const avplay = this.getAvPlay();
 
       this.stopAvPlayTickTimer();
-      if (avplay) {
-        try {
-          // Clear Samsung's native subtitle plane while AVPlay is still in a
-          // state where setSilentSubtitle() is valid. Otherwise a corrupted
-          // subtitle surface can remain visible after the player DOM is gone.
-          avplay.setSilentSubtitle?.(true);
-        } catch (_) {
-          // Continue with stop/close even when the firmware rejects the toggle.
-        }
-        try {
-          avplay.setListener?.({});
-        } catch (_) {
-          // Ignore listener reset failures.
-        }
-        try {
-          const state = String(avplay.getState?.() || "").toUpperCase();
-          if (state && state !== "NONE" && state !== "IDLE") {
-            avplay.stop?.();
-          }
-        } catch (_) {
-          // Ignore stop failures.
-        }
-        try {
-          avplay.close?.();
-        } catch (_) {
-          // Ignore close failures.
-        }
-      }
+      this.closeNativeAvPlaySession(avplay, { clearListener: true });
 
       this.avplayActive = false;
       this.avplayUrl = "";
@@ -168,6 +216,9 @@ export function createPlayerControllerMethods08() {
       this.avplayExternalSubtitleDelayMs = 0;
       this.appliedAvPlayExternalSubtitleDelayKey = "";
       this.avplayReady = false;
+      this.avplayPlaybackStarted = false;
+      this.avplayInitialBufferingStarted = false;
+      this.avplayPreparedHandled = false;
       this.avplayEnded = false;
       this.avplayCurrentTimeMs = 0;
       this.avplayDurationMs = 0;

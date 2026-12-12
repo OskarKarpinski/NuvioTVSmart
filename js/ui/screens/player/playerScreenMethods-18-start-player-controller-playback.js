@@ -112,6 +112,40 @@ export function createPlayerScreenMethods18() {
       }
       return `${baseMessage}. ${normalizedExtra}`;
     },
+    canPlayWithoutAudio() {
+      if (!PlayerController.currentClearKeys) {
+        return false;
+      }
+      const code = Number(this.lastPlaybackErrorCode || 0);
+      const detail = String(this.startupErrorMessage || this.sourcesError || "").toLowerCase();
+      return code === 3 || detail.includes("audio") || detail.includes("decrypt") || detail.includes("drm") || detail.includes("eme");
+    },
+    startupErrorActions() {
+      const actions = ["retry"];
+      if (Array.isArray(this.streamCandidates) && this.streamCandidates.length > 0) {
+        actions.push("sources");
+      }
+      if (this.canPlayWithoutAudio()) {
+        actions.push("playWithoutAudio");
+      }
+      actions.push("dumpLogs", "back");
+      return actions;
+    },
+    async playCurrentStreamWithoutAudio() {
+      const url = String(this.activePlaybackUrl || "").trim();
+      if (!url) {
+        return;
+      }
+      PlayerController.setClearKeyAudioDisabled(true);
+      this.startupErrorMessage = "";
+      this.startupErrorDetails = [];
+      this.renderStartupErrorOverlay();
+      await this.playStreamByUrl(url, {
+        preservePanel: true,
+        preservePendingRestore: true,
+        resetSilentAudioState: false
+      });
+    },
     focusStartupErrorButton(preferredAction = "retry") {
       const overlay = this.uiRefs?.startupErrorOverlay;
       if (!overlay) return;
@@ -247,11 +281,15 @@ export function createPlayerScreenMethods18() {
       }
       const message = String(this.startupErrorMessage || "").trim() || t("player_error_playback_fallback", {}, "Playback error");
       const detailLines = Array.isArray(this.startupErrorDetails) ? this.startupErrorDetails.filter(Boolean) : [];
-      const hasCandidates = Array.isArray(this.streamCandidates) && this.streamCandidates.length > 0;
       overlay.innerHTML = `
           <div class="player-startup-error-shell">
             <div class="player-startup-error-title">${escapeHtml(t("player_error_title", {}, "Playback Error"))}</div>
             <div class="player-startup-error-message" role="status" aria-live="polite">${escapeHtml(message)}</div>
+            ${
+              this.canPlayWithoutAudio()
+                ? `<div class="player-startup-error-details">${escapeHtml(t("player_audio_unavailable_hint", {}, "The audio track cannot be decrypted because its DRM key is missing. You can watch the video without audio."))}</div>`
+                : ""
+            }
             ${
               detailLines.length
                 ? `
@@ -280,24 +318,23 @@ export function createPlayerScreenMethods18() {
                 : ""
             }
             <div class="player-startup-error-actions">
-              <button class="player-startup-error-button focusable is-primary" type="button" tabindex="-1" data-player-error-action="retry">
-                ${escapeHtml(t("retry", {}, "Spróbuj ponownie"))}
-              </button>
-              ${
-                hasCandidates
-                  ? `
-                <button class="player-startup-error-button focusable" type="button" tabindex="-1" data-player-error-action="sources">
-                  ${escapeHtml(t("sources_title", {}, "Wybierz inne źródło"))}
-                </button>
-              `
-                  : ""
-              }
-              <button class="player-startup-error-button focusable" type="button" tabindex="-1" data-player-error-action="dumpLogs">
-                ${escapeHtml(this.startupErrorLogsVisible ? t("player_error_hide_logs", {}, "Ukryj logi") : t("player_error_dump_logs", {}, "Zrzut logów"))}
-              </button>
-              <button class="player-startup-error-button focusable" type="button" tabindex="-1" data-player-error-action="back">
-                ${escapeHtml(t("player_go_back", {}, "Wróć"))}
-              </button>
+              ${this.startupErrorActions()
+                .map((action, index) => {
+                  const label =
+                    action === "playWithoutAudio"
+                      ? t("player_play_without_audio", {}, "Play anyway without audio")
+                      : action === "sources"
+                        ? t("sources_title", {}, "Wybierz inne źródło")
+                        : action === "dumpLogs"
+                          ? this.startupErrorLogsVisible
+                            ? t("player_error_hide_logs", {}, "Ukryj logi")
+                            : t("player_error_dump_logs", {}, "Zrzut logów")
+                          : action === "back"
+                            ? t("player_go_back", {}, "Wróć")
+                            : t("retry", {}, "Spróbuj ponownie");
+                  return `<button class="player-startup-error-button focusable${index === 0 ? " is-primary focused" : ""}" type="button" tabindex="-1" data-player-error-action="${action}" data-player-error-index="${index}">${escapeHtml(label)}</button>`;
+                })
+                .join("")}
             </div>
           </div>
         `;

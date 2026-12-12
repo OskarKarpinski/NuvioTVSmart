@@ -231,6 +231,7 @@ export function createPlayerScreenMethods17() {
       this.startupErrorEventDetail = eventDetail || null;
       this.startupErrorLogsVisible = false;
       this.startupErrorLogScroll = 0;
+      this.startupErrorFocusIndex = 0;
       const httpStatus = extractPlaybackHttpStatus(
         [detail, error?.message, error?.name, error?.errorText, error?.status].filter(Boolean).join(" ")
       );

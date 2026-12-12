@@ -36,10 +36,15 @@ export function createMetaDetailsScreenMethods15() {
         watchProgressRepository.getResumeByContentIds(this.resumeContentIds?.length ? this.resumeContentIds : [this.params?.itemId]),
         getDetailAllProgressPromise(),
         watchedItemsRepository.getAll(),
-        watchedItemsRepository.isWatched(this.params?.itemId)
+        watchedItemsRepository.isWatched(this.params?.itemId, {
+          contentType: this.params?.itemType
+        })
       ]);
       const projectedTitleWatched = await isDetailTitleWatched(this.params?.itemId, this.params?.itemType, this.meta, allWatchedItems);
-      this.resumeProgress = progress && isWatchProgressInProgress(progress) ? progress : null;
+      const latestProgress = isSeriesDetailMeta(this.meta, this.episodes)
+        ? this.getLatestSeriesProgress(progress, allProgressItems)
+        : progress;
+      this.resumeProgress = latestProgress && isWatchProgressInProgress(latestProgress) ? latestProgress : null;
       const detailContentReference = buildDetailContentReference(this.params?.itemId, this.meta, this.params);
       this.isMarkedWatched = Boolean(
         projectedTitleWatched ||
@@ -49,7 +54,7 @@ export function createMetaDetailsScreenMethods15() {
       );
       const progressItemsForDetail = this.resumeProgress ? [this.resumeProgress, ...allProgressItems] : allProgressItems;
       this.buildEpisodeState(progressItemsForDetail, allWatchedItems, this.enrichedWatchedState);
-      this.nextEpisodeToWatch = this.computeNextEpisodeToWatch(this.resumeProgress || progress);
+      this.nextEpisodeToWatch = this.computeNextEpisodeToWatch(latestProgress);
     },
     async setEpisodeWatchedState(episode, watched) {
       const profileId = ProfileManager.getActiveProfileId();
@@ -263,18 +268,31 @@ export function createMetaDetailsScreenMethods15() {
       if (!items.length) {
         return `<div class="series-insight-empty">${escapeHtml(t("detail.noTrailers", {}, "No trailers available."))}</div>`;
       }
+      const fallbackThumbnail = String(this.meta?.background || this.meta?.backdrop || this.meta?.poster || "").trim();
       const cards = items
         .map((trailer, index) => {
           const ytId = String(trailer.ytId || "").trim();
+          const directUrl = String(trailer.url || "").trim();
           const title = trailer.name || trailer.type || t("detail_tab_trailer", {}, "Trailer");
           const subtitle = [trailer.type, trailer.lang ? String(trailer.lang).toUpperCase() : ""].filter(Boolean).join(" • ");
+          const thumbnail =
+            String(trailer.thumbnail || "").trim() ||
+            (ytId ? `https://img.youtube.com/vi/${ytId}/hqdefault.jpg` : "") ||
+            fallbackThumbnail;
           return `
             <article class="detail-morelike-card detail-trailer-card focusable"
                      data-action="openSharedTrailer"
                      data-trailer-index="${index}"
-                     data-trailer-yt-id="${escapeHtml(ytId)}">
+                     data-trailer-yt-id="${escapeHtml(ytId)}"
+                     data-trailer-url="${escapeHtml(directUrl)}"
+                     data-trailer-title="${escapeHtml(title)}"
+                     data-trailer-thumbnail="${escapeHtml(String(trailer.thumbnail || ""))}">
               <div class="detail-morelike-poster-wrap">
-                <img class="detail-morelike-poster-image" src="https://img.youtube.com/vi/${escapeHtml(ytId)}/hqdefault.jpg" alt="" loading="lazy" decoding="async" />
+                ${
+                  thumbnail
+                    ? `<img class="detail-morelike-poster-image" src="${escapeHtml(thumbnail)}" alt="" loading="lazy" decoding="async" />`
+                    : '<div class="detail-morelike-poster placeholder"></div>'
+                }
                 <span class="detail-trailer-play-badge"><img src="assets/icons/trailer_play_button.svg" alt="" aria-hidden="true" /></span>
               </div>
               <div class="detail-morelike-name">${escapeHtml(title)}</div>

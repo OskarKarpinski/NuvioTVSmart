@@ -1,4 +1,5 @@
 import { createWebOsDtsAudioMethods } from "../../platform/webos/webosDtsAudioTranscoder.js";
+import { createTizenDtsAudioMethods } from "../../platform/tizen/tizenDtsAudioTranscoder.js";
 import { createWebOsExactSeekMethods } from "../../platform/webos/webosExactSeek.js";
 import { watchProgressRepository } from "../../data/repository/watchProgressRepository.js";
 import { watchedItemsRepository } from "../../data/repository/watchedItemsRepository.js";
@@ -22,6 +23,7 @@ import { detectWebOsAudioCapabilities } from "../../platform/webos/webosAudioCap
 import { WebOsLunaService } from "../../platform/webos/webosLunaService.js";
 import { subscribeWebOsCompanionService } from "../../platform/webos/webosCompanionService.js";
 import { WebOSPlayerExtensions } from "../../platform/webos/webosPlayerExtensions.js";
+import { TizenScreenSaver } from "../../platform/tizen/tizenScreenSaver.js";
 import { loadStreamingLibs } from "../../runtime/loadStreamingLibs.js";
 import { WATCH_PROGRESS_UNKNOWN_DURATION_PERCENT } from "../../domain/model/watchProgress.js";
 import { parseAspectRatio } from "./playerAspect.js";
@@ -90,6 +92,7 @@ export {
   WebOsLunaService,
   subscribeWebOsCompanionService,
   WebOSPlayerExtensions,
+  TizenScreenSaver,
   loadStreamingLibs,
   WATCH_PROGRESS_UNKNOWN_DURATION_PERCENT,
   parseAspectRatio,
@@ -310,6 +313,7 @@ export const PlayerController = {
   appliedAvPlayExternalSubtitleDelayKey: "",
   avplayTickTimer: null,
   avplayReady: false,
+  avplayPlaybackStarted: false,
   avplayEnded: false,
   avplayCurrentTimeMs: 0,
   avplayDurationMs: 0,
@@ -334,6 +338,7 @@ export const PlayerController = {
   currentPlaybackHeaders: {},
   currentPlaybackMediaSourceType: null,
   currentClearKeys: null,
+  clearKeyAudioDisabled: false,
   preparedClearKeySet: null,
   clearKeySession: null,
   clearKeyPlaybackUrl: "",
@@ -365,6 +370,7 @@ export const PlayerController = {
   viewportSyncHandler: null,
   avplayDisplayRect: null,
   avplayDisplayMethod: "PLAYER_DISPLAY_MODE_FULL_SCREEN",
+  appliedAvPlayDisplayMethod: "",
   startupAudioGateActive: false,
   startupAudioGatePausesNativePlayback: true,
   startupPresentationAudioMuted: false,
@@ -395,5 +401,6 @@ export const PlayerController = {
   ...createPlayerControllerMethods19(),
   ...createPlayerControllerMethods20(),
   ...createWebOsDtsAudioMethods(),
+  ...createTizenDtsAudioMethods(),
   ...createWebOsExactSeekMethods()
 };

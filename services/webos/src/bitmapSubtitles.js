@@ -4,6 +4,38 @@ var https = require("https");
 var net = require("net");
 var zlib = require("zlib");
 
+// Tizen 5.0/5.5 run this reader on Node 4.4.3 (packaged as
+// embedded-text-subtitle-parser.cjs and bundled into audio-transcode.cjs).
+// That Node's built-in roots predate current CAs such as ISRG Root X1, so
+// HTTPS reads from those hosts fail with "unable to get local issuer
+// certificate" (#1984). Verify against the Mozilla roots the package already
+// ships for plugin-http.cjs. Kept inline because this module is shared with
+// webOS and bundled for Tizen; same logic as
+// services/tizen/runtime/legacy-trusted-ca.cjs. Node 6+ keeps its default store.
+var legacyTrustedCaList;
+
+function legacyTrustedCa() {
+  var version = (typeof process !== "undefined" && process.versions && process.versions.node) || "";
+  var major = Number(String(version).split(".")[0]) || 0;
+  if (!(major > 0 && major < 6)) return null;
+  if (legacyTrustedCaList === undefined) {
+    legacyTrustedCaList = null;
+    try {
+      // services/webos/src and services/tizen/runtime both resolve to
+      // services/plugin-ca.pem.
+      var pem = require("fs").readFileSync(
+        require("path").join(__dirname, "..", "..", "plugin-ca.pem"),
+        "utf8"
+      );
+      legacyTrustedCaList =
+        pem.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) || null;
+    } catch (_) {
+      legacyTrustedCaList = null;
+    }
+  }
+  return legacyTrustedCaList;
+}
+
 function parseUrl(input, base) {
   if (typeof urlModule.URL === "function") {
     return base ? new urlModule.URL(input, base) : new urlModule.URL(input);
@@ -220,18 +252,46 @@ function cuedFrameCacheKey(mediaUrl, track, cue) {
   );
 }
 
+function destroyClientRequest(req, error) {
+  if (!req) return;
+  if (typeof req.abort === "function") {
+    try {
+      req.abort();
+      return;
+    } catch (_) {}
+  }
+  if (typeof req.destroy === "function") {
+    try {
+      req.destroy(error);
+    } catch (_) {}
+  }
+}
+
 function requestRange(url, start, end, maxBytes, redirects, requestContext) {
   var redirectCount = Number(redirects || 0);
   return new Promise(function (resolve, reject) {
+    var settled = false;
+    function finishResolve(value) {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    }
+    function finishReject(error) {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    }
     if (requestContext && requestContext.cancelled) {
-      reject(bitmapSubtitleError("REQUEST_SUPERSEDED", "Bitmap subtitle request was superseded"));
+      finishReject(
+        bitmapSubtitleError("REQUEST_SUPERSEDED", "Bitmap subtitle request was superseded")
+      );
       return;
     }
     var parsed;
     try {
       parsed = parseUrl(url);
     } catch (_) {
-      reject(bitmapSubtitleError("INVALID_URL", "Invalid bitmap subtitle range URL"));
+      finishReject(bitmapSubtitleError("INVALID_URL", "Invalid bitmap subtitle range URL"));
       return;
     }
 
@@ -254,6 +314,10 @@ function requestRange(url, start, end, maxBytes, redirects, requestContext) {
       requestOptions.auth =
         decodeURIComponent(parsed.username || "") + ":" + decodeURIComponent(parsed.password || "");
     }
+    if (parsed.protocol === "https:") {
+      var trustedCa = legacyTrustedCa();
+      if (trustedCa) requestOptions.ca = trustedCa;
+    }
     if (typeof net.getDefaultAutoSelectFamilyAttemptTimeout === "function") {
       // Node 20 can abandon a viable IPv4 connection after 250 ms, then
       // fail on unroutable IPv6. Keep dual-stack selection, but allow the
@@ -269,7 +333,7 @@ function requestRange(url, start, end, maxBytes, redirects, requestContext) {
         res.resume();
         if (requestContext) requestContext.requests.delete(req);
         if (redirectCount >= MAX_REDIRECTS) {
-          reject(
+          finishReject(
             bitmapSubtitleError(
               "TOO_MANY_REDIRECTS",
               "Bitmap subtitle source redirected too many times"
@@ -281,12 +345,12 @@ function requestRange(url, start, end, maxBytes, redirects, requestContext) {
         try {
           redirected = parseUrl(res.headers.location, parsed).href;
         } catch (_) {
-          reject(bitmapSubtitleError("INVALID_URL", "Invalid bitmap subtitle redirect URL"));
+          finishReject(bitmapSubtitleError("INVALID_URL", "Invalid bitmap subtitle redirect URL"));
           return;
         }
         requestRange(redirected, start, end, maxBytes, redirectCount + 1, requestContext).then(
-          resolve,
-          reject
+          finishResolve,
+          finishReject
         );
         return;
       }
@@ -294,7 +358,7 @@ function requestRange(url, start, end, maxBytes, redirects, requestContext) {
       if (statusCode !== 206 && !(statusCode === 200 && start === 0)) {
         res.resume();
         if (requestContext) requestContext.requests.delete(req);
-        reject(
+        finishReject(
           bitmapSubtitleError(
             "RANGE_UNAVAILABLE",
             "Bitmap subtitle source did not honor HTTP Range",
@@ -307,17 +371,31 @@ function requestRange(url, start, end, maxBytes, redirects, requestContext) {
       var chunks = [];
       var received = 0;
       res.on("data", function (chunk) {
+        if (settled) return;
         received += chunk.length;
         if (received > maxBytes) {
-          req.destroy(
-            bitmapSubtitleError(
-              "RANGE_TOO_LARGE",
-              "Bitmap subtitle range exceeded its safety limit"
-            )
+          var sizeError = bitmapSubtitleError(
+            "RANGE_TOO_LARGE",
+            "Bitmap subtitle range exceeded its safety limit"
           );
+          if (requestContext) requestContext.requests.delete(req);
+          destroyClientRequest(req, sizeError);
+          finishReject(sizeError);
           return;
         }
         chunks.push(chunk);
+      });
+      res.once("aborted", function () {
+        if (requestContext) requestContext.requests.delete(req);
+        finishReject(
+          bitmapSubtitleError("RANGE_ABORTED", "Bitmap subtitle range response aborted")
+        );
+      });
+      res.on("error", function () {
+        if (requestContext) requestContext.requests.delete(req);
+        finishReject(
+          bitmapSubtitleError("RANGE_ABORTED", "Bitmap subtitle range response aborted")
+        );
       });
       res.on("end", function () {
         var totalSize = null;
@@ -329,7 +407,7 @@ function requestRange(url, start, end, maxBytes, redirects, requestContext) {
           totalSize = Number(res.headers["content-length"] || 0) || null;
         }
         if (requestContext) requestContext.requests.delete(req);
-        resolve({
+        finishResolve({
           buffer: Buffer.concat(chunks),
           totalSize: totalSize,
           finalUrl: parsed.href,
@@ -341,11 +419,17 @@ function requestRange(url, start, end, maxBytes, redirects, requestContext) {
     if (requestContext) requestContext.requests.add(req);
 
     req.setTimeout(REQUEST_TIMEOUT_MS, function () {
-      req.destroy(bitmapSubtitleError("RANGE_TIMEOUT", "Bitmap subtitle range request timed out"));
+      var timeoutError = bitmapSubtitleError(
+        "RANGE_TIMEOUT",
+        "Bitmap subtitle range request timed out"
+      );
+      if (requestContext) requestContext.requests.delete(req);
+      destroyClientRequest(req, timeoutError);
+      finishReject(timeoutError);
     });
     req.on("error", function (error) {
       if (requestContext) requestContext.requests.delete(req);
-      reject(error);
+      finishReject(error);
     });
     req.end();
   });
@@ -2281,7 +2365,8 @@ function cancelActiveTextWindowRequest(activeKey) {
 function cancelRequestContext(requestContext) {
   requestContext.cancelled = true;
   requestContext.requests.forEach(function (activeRequest) {
-    activeRequest.destroy(
+    destroyClientRequest(
+      activeRequest,
       bitmapSubtitleError("REQUEST_SUPERSEDED", "Bitmap subtitle request was superseded")
     );
   });
@@ -2340,6 +2425,7 @@ module.exports = {
   prepareBitmapSubtitleSource: prepareBitmapSubtitleSource,
   clearBitmapSubtitleCaches: clearBitmapSubtitleCaches,
   _test: {
+    legacyTrustedCa: legacyTrustedCa,
     parseHeader: parseHeader,
     parseCues: parseCues,
     parseCluster: parseCluster,

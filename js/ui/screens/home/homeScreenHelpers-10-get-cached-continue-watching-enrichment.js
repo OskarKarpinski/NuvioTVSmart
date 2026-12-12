@@ -196,10 +196,11 @@ import {
   isCloudContinueWatchingItem
 } from "./homeScreenHelpers-09-normalize-continue-watching-item.js";
 import { refreshContinueWatchingReleaseState } from "./homeScreenHelpers-07-map-absolute-watched-episode-keys.js";
+import { isLiveContinueWatchingItem } from "./liveContinueWatching.js";
 import { resolveImdbRating } from "./homeScreenHelpers-01-modern-sidebar-pill-auto-collapse-ms.js";
 import { isCollectionFolderItem } from "./homeScreenHelpers-04-animate-hero-logo-swap.js";
 import { normalizeCollectionFolderItem } from "./homeScreenHelpers-05-normalize-collection-folder-item.js";
-import { normalizeCatalogItem } from "./homeScreenHelpers-08-partition-continue-watching-rows.js";
+import { getCatalogItemIdentityFields, normalizeCatalogItem } from "./homeScreenHelpers-08-partition-continue-watching-rows.js";
 
 // Unchanged enrichment is not rewritten within this window, which keeps every
 // render pass from bumping cachedAt; older entries are refreshed so the 14-day
@@ -260,12 +261,18 @@ function cwEnrichmentEntryEquals(left, right) {
   return true;
 }
 
+function legacyZeroContinueWatchingCacheKey(key) {
+  return typeof key === "string" && key.endsWith("::") ? `${key.slice(0, -2)}:0:0` : "";
+}
+
 export function getCachedContinueWatchingEnrichment(item = {}) {
   const key = continueWatchingEnrichmentCacheKey(item);
   if (!key) {
     return null;
   }
-  const cached = getMemoizedContinueWatchingEnrichmentCache()[key];
+  const cache = getMemoizedContinueWatchingEnrichmentCache();
+  const legacyKey = legacyZeroContinueWatchingCacheKey(key);
+  const cached = cache[key] || (legacyKey ? cache[legacyKey] : null);
   if (!cached || typeof cached !== "object") {
     return null;
   }
@@ -308,21 +315,12 @@ export function applyCachedContinueWatchingEnrichment(item = {}) {
   });
 }
 
-export function saveContinueWatchingEnrichment(item = {}) {
-  const normalized = normalizeContinueWatchingItem(item);
-  if (!normalized?.contentId || isRawContinueWatchingTitle(normalized) || !hasContinueWatchingArtwork(normalized)) {
-    return;
-  }
-  const key = continueWatchingEnrichmentCacheKey(normalized);
-  if (!key) {
-    return;
-  }
-  const cache = getMemoizedContinueWatchingEnrichmentCache();
-  const enrichmentCacheLimit = getTvRuntimePerformanceProfile().isPerformanceConstrained ? 50 : 200;
-  const cacheSize = Object.keys(cache).length;
-  const now = Date.now();
-  const prev = cache[key];
-  const nextEntry = {
+function continueWatchingEnrichmentCacheLimit() {
+  return getTvRuntimePerformanceProfile().isPerformanceConstrained ? 50 : 200;
+}
+
+function buildContinueWatchingEnrichmentEntry(normalized, now) {
+  return {
     cachedAt: now,
     title: normalized.title,
     name: normalized.name,
@@ -349,17 +347,39 @@ export function saveContinueWatchingEnrichment(item = {}) {
     continueWatchingMetaResolved: true,
     serverSeriesIdentityChecked: normalized.serverSeriesIdentityChecked === true
   };
+}
+
+function stageContinueWatchingEnrichment(cache, item, now, enrichmentCacheLimit) {
+  const normalized = normalizeContinueWatchingItem(item);
+  if (!normalized?.contentId || isRawContinueWatchingTitle(normalized) || !hasContinueWatchingArtwork(normalized)) {
+    return false;
+  }
+  const key = continueWatchingEnrichmentCacheKey(normalized);
+  if (!key) {
+    return false;
+  }
+  const cacheSize = Object.keys(cache).length;
+  const prev = cache[key];
+  const nextEntry = buildContinueWatchingEnrichmentEntry(normalized, now);
   if (
     prev &&
     cacheSize <= enrichmentCacheLimit &&
     now - Number(prev.cachedAt || 0) < CW_ENRICHMENT_WRITE_DEDUPE_MS &&
     cwEnrichmentEntryEquals(prev, nextEntry)
   ) {
-    return;
+    return false;
+  }
+  const legacyKey = legacyZeroContinueWatchingCacheKey(key);
+  if (legacyKey && legacyKey !== key && Object.prototype.hasOwnProperty.call(cache, legacyKey)) {
+    delete cache[legacyKey];
   }
   cache[key] = nextEntry;
+  return true;
+}
+
+function writeContinueWatchingEnrichmentCache(cache, enrichmentCacheLimit) {
   let nextCache = cache;
-  if ((prev ? cacheSize : cacheSize + 1) > enrichmentCacheLimit) {
+  if (Object.keys(cache).length > enrichmentCacheLimit) {
     const entries = Object.entries(cache)
       .sort(([, left], [, right]) => Number(right?.cachedAt || 0) - Number(left?.cachedAt || 0))
       .slice(0, enrichmentCacheLimit);
@@ -369,6 +389,30 @@ export function saveContinueWatchingEnrichment(item = {}) {
   cwEnrichmentMemoCache = nextCache;
   cwEnrichmentMemoRaw = readRawCwEnrichmentText();
   cwEnrichmentMemoRevision = LocalStore.revision(CW_ENRICHMENT_CACHE_KEY);
+}
+
+export function saveContinueWatchingEnrichment(item = {}) {
+  const cache = getMemoizedContinueWatchingEnrichmentCache();
+  const enrichmentCacheLimit = continueWatchingEnrichmentCacheLimit();
+  if (!stageContinueWatchingEnrichment(cache, item, Date.now(), enrichmentCacheLimit)) {
+    return;
+  }
+  writeContinueWatchingEnrichmentCache(cache, enrichmentCacheLimit);
+}
+
+// One enrichment pass stages every item in memory and persists the map once, so
+// Smart TV localStorage serialization runs per pass instead of per item.
+export function saveContinueWatchingEnrichments(items = []) {
+  const cache = getMemoizedContinueWatchingEnrichmentCache();
+  const enrichmentCacheLimit = continueWatchingEnrichmentCacheLimit();
+  const now = Date.now();
+  let changed = false;
+  for (const item of items) {
+    changed = stageContinueWatchingEnrichment(cache, item, now, enrichmentCacheLimit) || changed;
+  }
+  if (changed) {
+    writeContinueWatchingEnrichmentCache(cache, enrichmentCacheLimit);
+  }
 }
 
 export function readContinueWatchingDisplaySnapshot(scopeKey) {
@@ -387,6 +431,7 @@ export function readContinueWatchingDisplaySnapshot(scopeKey) {
   const showUnairedNextUp = LayoutPreferences.get()?.showUnairedNextUp !== false;
   return entry.items
     .map((item) => refreshContinueWatchingReleaseState(item))
+    .filter((item) => !isLiveContinueWatchingItem(item))
     .filter((item) => shouldKeepNextUpForAiringSetting(item, showUnairedNextUp))
     .filter((item) => {
       if (!isCloudContinueWatchingItem(item)) {
@@ -398,12 +443,13 @@ export function readContinueWatchingDisplaySnapshot(scopeKey) {
 
 export function writeContinueWatchingDisplaySnapshot(scopeKey, items = []) {
   const key = String(scopeKey || "").trim();
-  if (!key || !Array.isArray(items) || !items.length) {
+  const persistableItems = (Array.isArray(items) ? items : []).filter((item) => !isLiveContinueWatchingItem(item));
+  if (!key || !persistableItems.length) {
     return;
   }
   const store = LocalStore.get(CW_DISPLAY_SNAPSHOT_KEY, {});
   const next = store && typeof store === "object" ? { ...store } : {};
-  next[key] = { savedAt: Date.now(), items: items.slice(0, CW_DISPLAY_SNAPSHOT_MAX_ITEMS) };
+  next[key] = { savedAt: Date.now(), items: persistableItems.slice(0, CW_DISPLAY_SNAPSHOT_MAX_ITEMS) };
   const entries = Object.entries(next)
     .sort(([, left], [, right]) => Number(right?.savedAt || 0) - Number(left?.savedAt || 0))
     .slice(0, CW_DISPLAY_SNAPSHOT_MAX_SCOPES);
@@ -467,7 +513,7 @@ export function buildSidebarProfileSignature(profile = null) {
 }
 
 export function buildHeroIdentity(item = null) {
-  const normalized = isCollectionFolderItem(item) ? normalizeCollectionFolderItem(item) : normalizeCatalogItem(item || null, "movie");
+  const normalized = isCollectionFolderItem(item) ? normalizeCollectionFolderItem(item) : getCatalogItemIdentityFields(item || null, "movie");
   if (!normalized) {
     return "";
   }

@@ -1,10 +1,21 @@
 /* eslint-disable no-unused-vars */
 import * as internals from "./metaDetailsScreenContext.js";
 import { shouldContinueTrailerInBackgroundOnBack } from "../../../core/detail/trailerBackPolicy.js";
+import { withResolvedTrailerSource } from "../../../core/media/trailerApi.js";
+import { attachTrailerVideoSource, detachTrailerVideoSource, resolveTrailerManifestKind } from "../../../core/media/trailerVideoSource.js";
 import { focusWithoutScroll } from "../../navigation/focusWithoutScroll.js";
 
 export function createMetaDetailsScreenMethods19() {
-  const { Router, t, escapeHtml, buildInlineYoutubePlayerUrl, LayoutPreferences, PlayerSettingsStore } = internals;
+  const {
+    Router,
+    t,
+    escapeHtml,
+    buildInlineYoutubePlayerUrl,
+    buildYoutubeEmbedUrl,
+    resolveTrailerItems,
+    LayoutPreferences,
+    PlayerSettingsStore
+  } = internals;
 
   return {
     toggleActiveTrailerPlayback() {
@@ -172,6 +183,7 @@ export function createMetaDetailsScreenMethods19() {
         this.stopTrailerProgressTimer();
         this.detachTrailerMediaListeners();
         this.destroyYoutubeTrailerPlayer();
+        detachTrailerVideoSource(layer.querySelector(".detail-trailer-video"));
         this.trailerUiRefs = null;
         layer.innerHTML = "";
         return;
@@ -219,6 +231,7 @@ export function createMetaDetailsScreenMethods19() {
           </div>
         `
           : "";
+      detachTrailerVideoSource(layer.querySelector(".detail-trailer-video"));
       if (this.trailerSource.kind === "youtube") {
         const captionOptions = {
           captionsEnabled: Boolean(this.trailerSubtitlesEnabled),
@@ -265,36 +278,34 @@ export function createMetaDetailsScreenMethods19() {
       }
       layer.innerHTML = `
           <div class="detail-trailer-media" data-trailer-media>
-            <video class="detail-trailer-video" autoplay playsinline preload="auto"${this.trailerMuted ? " muted" : ""}>
-              <source src="${this.trailerSource.url}" />
-            </video>
+            <video class="detail-trailer-video" autoplay playsinline preload="auto" muted></video>
           </div>
           ${controlsMarkup}
         `;
       this.cacheTrailerRefs();
+      const pendingSeek = Math.max(0, Number(this.trailerPendingSeekSeconds || 0));
+      this.trailerPendingSeekSeconds = 0;
+      this.trailerPendingRevealSeekSeconds = pendingSeek;
+      const mountedVideo = this.trailerUiRefs?.video || null;
+      attachTrailerVideoSource(mountedVideo, this.trailerSource.url, { startTime: pendingSeek });
       if (this.trailerPlaybackMode === "manual") {
         const initialFocus = this.trailerUiRefs?.playBtn || this.trailerUiRefs?.overlay;
         if (initialFocus) {
           focusWithoutScroll(initialFocus);
         }
       }
-      this.applyTrailerVideoSubtitleState(this.trailerUiRefs?.video || null);
-      this.bindTrailerVideoEvents(this.trailerUiRefs?.video || null);
-      if (Number(this.trailerPendingSeekSeconds || 0) > 0) {
-        const pendingSeek = Number(this.trailerPendingSeekSeconds);
-        this.trailerPendingSeekSeconds = 0;
-        const video = this.trailerUiRefs?.video || null;
-        if (video) {
-          const applySeek = () => {
-            try {
-              video.currentTime = pendingSeek;
-            } catch (_) {}
-          };
-          if (video.readyState >= 1) {
-            applySeek();
-          } else {
-            video.addEventListener("loadedmetadata", applySeek, { once: true });
-          }
+      this.applyTrailerVideoSubtitleState(mountedVideo);
+      this.bindTrailerVideoEvents(mountedVideo);
+      if (pendingSeek > 0 && mountedVideo && !resolveTrailerManifestKind(this.trailerSource.url)) {
+        const applySeek = () => {
+          try {
+            mountedVideo.currentTime = pendingSeek;
+          } catch (_) {}
+        };
+        if (mountedVideo.readyState >= 1) {
+          applySeek();
+        } else {
+          mountedVideo.addEventListener("loadedmetadata", applySeek, { once: true });
         }
       }
       const playAttempt = this.trailerUiRefs?.video?.play?.();
@@ -305,9 +316,60 @@ export function createMetaDetailsScreenMethods19() {
         this.startTrailerProgressTimer();
       }
     },
-    async playTrailer({ muted = null, restart = false, initiatedByUser = true, preserveSource = false, startAtSeconds = 0 } = {}) {
+    playNextTrailerCandidate() {
+      const source = this.trailerSource;
+      if (!source || source.kind !== "youtube") {
+        return false;
+      }
+      const tried = new Set([...(Array.isArray(source.tried) ? source.tried : []), String(source.ytId || "").trim()].filter(Boolean));
+      if (tried.size >= 3) {
+        return false;
+      }
+      const queued = Array.isArray(source.candidates) ? source.candidates.filter(Boolean) : [];
+      const pool = queued.length
+        ? queued
+        : resolveTrailerItems(this.meta)
+            .map((item) => String(item.ytId || "").trim())
+            .filter(Boolean);
+      const nextId = pool.find((ytId) => ytId && !tried.has(ytId));
+      if (!nextId) {
+        return false;
+      }
+      const settings = PlayerSettingsStore.get() || {};
+      this.trailerSource = {
+        kind: "youtube",
+        ytId: nextId,
+        embedUrl: buildYoutubeEmbedUrl(nextId, {
+          muted: Boolean(this.trailerMuted),
+          captionsEnabled: Boolean(settings.trailerSubtitles),
+          captionsLanguage: String(settings.subtitleStyle?.preferredLanguage || settings.subtitleLanguage || "").trim()
+        }),
+        candidates: pool.filter((ytId) => ytId !== nextId),
+        tried: [...tried]
+      };
+      this.playTrailer({
+        muted: Boolean(this.trailerMuted),
+        restart: true,
+        initiatedByUser: this.trailerPlaybackMode === "manual",
+        preserveSource: true,
+        preserveFocusRestore: true
+      });
+      return true;
+    },
+    async playTrailer({
+      muted = null,
+      restart = false,
+      initiatedByUser = true,
+      preserveSource = false,
+      startAtSeconds = 0,
+      preserveFocusRestore = false
+    } = {}) {
       const token = this.detailLoadToken;
-      const requestedFocusRestore = initiatedByUser ? this.captureDetailFocus() : null;
+      const requestedFocusRestore = preserveFocusRestore
+        ? this.trailerFocusRestore || null
+        : initiatedByUser
+          ? this.captureDetailFocus()
+          : null;
       // Android TV resolves TMDB first and only then falls back to the catalog
       // trailer. Re-check here as well so a fast user action cannot use the
       // addon trailer while the background resolution is still in flight.
@@ -319,6 +381,17 @@ export function createMetaDetailsScreenMethods19() {
         if (preferredSource) {
           this.trailerSource = preferredSource;
         }
+      } else if (this.trailerSource?.kind === "youtube") {
+        // Shared trailers come straight from the catalog and skip
+        // resolvePreferredTrailerSource; give them the same resolver path.
+        const resolvedSource = await withResolvedTrailerSource(this.trailerSource, {
+          title: String(this.meta?.name || "").trim(),
+          year: String(this.meta?.releaseInfo || "").match(/\b(19|20)\d{2}\b/)?.[0] || ""
+        });
+        if (token !== this.detailLoadToken || !this.container || (Router?.getCurrent && Router.getCurrent() !== "detail")) {
+          return;
+        }
+        this.trailerSource = resolvedSource;
       }
       if (!this.trailerSource) {
         return;
@@ -357,6 +430,36 @@ export function createMetaDetailsScreenMethods19() {
         this.restartTrailerControlsTimer();
         this.scheduleTrailerFallbackReveal(this.trailerSource?.ytId);
       }
+    },
+    playSharedTrailerFromNode(node) {
+      const ytId = String(node?.dataset?.trailerYtId || "").trim();
+      const url = String(node?.dataset?.trailerUrl || "").trim();
+      if (!ytId && !url) {
+        return false;
+      }
+      this.trailerSource = url
+        ? {
+            kind: "video",
+            url,
+            ytId: "",
+            name: String(node?.dataset?.trailerTitle || ""),
+            thumbnail: String(node?.dataset?.trailerThumbnail || "") || null,
+            candidates: []
+          }
+        : {
+            kind: "youtube",
+            ytId,
+            embedUrl: buildYoutubeEmbedUrl(ytId, { muted: false }),
+            name: String(node?.dataset?.trailerTitle || ""),
+            thumbnail: String(node?.dataset?.trailerThumbnail || "") || null
+          };
+      this.playTrailer({
+        muted: false,
+        restart: true,
+        initiatedByUser: true,
+        preserveSource: true
+      });
+      return true;
     },
     openTrailerInPlayer() {
       this.playTrailer({ restart: true, initiatedByUser: true });

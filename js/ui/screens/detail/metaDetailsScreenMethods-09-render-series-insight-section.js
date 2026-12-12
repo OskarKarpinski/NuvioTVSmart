@@ -80,7 +80,7 @@ export function createMetaDetailsScreenMethods09() {
     },
     renderSeriesCastTrack(kind = "series") {
       if (!Array.isArray(this.castItems) || !this.castItems.length) {
-        return `<div class="series-insight-empty">No cast information.</div>`;
+        return `<div class="series-insight-empty">${escapeHtml(t("detail.noCast", {}, "No cast information."))}</div>`;
       }
       const className = kind === "movie" ? "movie-cast-track" : "series-cast-track";
       const cards = this.castItems
@@ -92,7 +92,7 @@ export function createMetaDetailsScreenMethods09() {
           return `
           <article class="movie-cast-card focusable series-cast-card"
                    data-action="openCastDetail"
-                   data-cast-id="${person.tmdbId || ""}"
+                   data-cast-id="${escapeAttribute(person.tmdbId || "")}"
                    data-cast-key="${escapeHtml(String(person.tmdbId || `${name}:${person.character || ""}`))}"
                    data-cast-name="${escapeHtml(name)}"
                    data-cast-role="${escapeHtml(person.character || "")}"
@@ -195,7 +195,7 @@ export function createMetaDetailsScreenMethods09() {
         })
         .join("");
     },
-    selectSeason(season) {
+    selectSeason(season, options = {}) {
       const nextSeason = Number(season);
       if (!Number.isFinite(nextSeason) || nextSeason < 0) {
         return false;
@@ -215,8 +215,20 @@ export function createMetaDetailsScreenMethods09() {
       if (seasonMount && !this.syncRenderedSeasonButtons()) {
         seasonMount.innerHTML = `<div class="series-season-row" data-scroll-key="season-tabs">${this.renderSeasonButtons()}</div>`;
       }
-      if (!this.refreshEpisodeTrack(focusRestore, this.getRememberedEpisodeIndex())) {
-        this.render(this.meta, focusRestore);
+      const edgeDirection = Number(options?.focusEpisodeEdge || 0);
+      const seasonEpisodes = this.getSelectedSeasonEpisodes();
+      const edgeIndex = edgeDirection > 0 ? 0 : seasonEpisodes.length - 1;
+      const edgeFocus =
+        edgeDirection && edgeIndex >= 0
+          ? { selector: `.series-episode-card[data-episode-index="${edgeIndex}"]`, preserveVerticalScroll: true }
+          : null;
+      if (!this.refreshEpisodeTrack(edgeFocus || focusRestore, edgeDirection ? edgeIndex : this.getRememberedEpisodeIndex())) {
+        this.render(this.meta, edgeFocus || focusRestore);
+        return true;
+      }
+      if (edgeFocus) {
+        this.pendingFocusRestore = edgeFocus;
+        this.focusEpisodeByIndex(edgeIndex, { preserveVerticalScroll: true });
       }
       return true;
     },

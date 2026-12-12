@@ -5,7 +5,7 @@ import * as internals from "./metaDetailsScreenContext.js";
 import { watchedItemsRepository } from "../../../data/repository/watchedItemsRepository.js";
 import { watchedTitleStateRepository } from "../../../data/repository/watchedTitleStateRepository.js";
 import { posterItemFromNode } from "../../components/posterOptionsMenu.js";
-import { buildWatchedTitleIdSet, isTitleItemWatched, renderTitleWatchedBadge } from "../../components/watchedTitleBadge.js";
+import { buildWatchedTitleIdSet, isTitleItemWatched, renderTitleStatusBadge, renderTitleWatchedBadge } from "../../components/watchedTitleBadge.js";
 
 // ATV CommentsSection.kt readerCommentStyle(), converted from sp to 2x px.
 export function commentReaderTextStyle(length = 0) {
@@ -38,6 +38,11 @@ export function formatCommentTimestamp(createdAt, updatedAt, locale = "en") {
     return "";
   }
 }
+
+// A failed company logo would otherwise become the transparent artwork
+// placeholder and leave a blank card. Show the company name instead, like
+// Android TV's CompanyLogosSection.
+const COMPANY_LOGO_ERROR_HANDLER = "var name=this.nextElementSibling;if(name){name.hidden=false;}this.remove();";
 
 export function createMetaDetailsScreenMethods16() {
   const {
@@ -476,7 +481,7 @@ export function createMetaDetailsScreenMethods16() {
                    data-company-key="${escapeHtml(`${entityKind}:${company.tmdbId || company.name || ""}`)}"
                    data-company-name="${escapeHtml(company.name || "")}"
                    aria-label="${escapeHtml(company.name || title || "Company")}">
-            ${company.logo ? `<img src="${company.logo}" alt="${escapeHtml(company.name || "Company")}" loading="lazy" decoding="async" />` : `<span>${escapeHtml(company.name || "")}</span>`}
+            ${company.logo ? `<img src="${escapeHtml(company.logo)}" alt="${escapeHtml(company.name || "Company")}" loading="lazy" decoding="async" onerror="${COMPANY_LOGO_ERROR_HANDLER}" />${company.name ? `<span hidden>${escapeHtml(company.name)}</span>` : ""}` : `<span>${escapeHtml(company.name || "")}</span>`}
           </article>
         `
         )
@@ -508,11 +513,18 @@ export function createMetaDetailsScreenMethods16() {
         if (!container.contains(card)) return;
         const wrap = card.querySelector(".detail-morelike-poster-wrap");
         if (!wrap || !items[index]) return;
-        const badge = wrap.querySelector(".title-watched-badge");
-        if (isTitleItemWatched(items[index], watchedTitleIds)) {
-          if (!badge) wrap.insertAdjacentHTML("beforeend", renderTitleWatchedBadge());
-        } else if (badge) {
-          wrap.removeChild(badge);
+        const badge = wrap.querySelector(".title-watched-badge, .title-library-badge");
+        const markup = renderTitleStatusBadge(items[index], watchedTitleIds);
+        if (!markup) {
+          badge?.remove();
+          return;
+        }
+        const wantedClass = markup.includes("title-library-badge") ? "title-library-badge" : "title-watched-badge";
+        if (!badge) {
+          wrap.insertAdjacentHTML("beforeend", markup);
+        } else if (!badge.classList.contains(wantedClass)) {
+          badge.remove();
+          wrap.insertAdjacentHTML("beforeend", markup);
         }
       });
     },

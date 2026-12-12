@@ -1,3 +1,26 @@
+const SERIES_CONTENT_TYPES = new Set(["series", "tv", "show", "tvshow", "anime"]);
+
+/**
+ * The media kind an identity belongs to, or "" when the item does not say.
+ * TMDB and Trakt keep separate numeric id spaces per kind, so a bare
+ * `tmdb:<n>` from a movie must never match the same number on a series.
+ */
+export function watchedItemMediaType(item = {}) {
+  if (item?.season != null || item?.episode != null) {
+    return "series";
+  }
+  const type = String(item?.contentType ?? item?.apiType ?? item?.itemType ?? item?.type ?? "")
+    .trim()
+    .toLowerCase();
+  if (SERIES_CONTENT_TYPES.has(type)) {
+    return "series";
+  }
+  if (type === "movie") {
+    return "movie";
+  }
+  return "";
+}
+
 function addIdentityValue(set, value) {
   const normalized = String(value ?? "").trim();
   if (!normalized) {
@@ -7,10 +30,20 @@ function addIdentityValue(set, value) {
   set.add(normalized.toLowerCase());
 }
 
+// Built once: this runs for every watch-progress item each time a title opens, and
+// a RegExp per call cost ~700 ms per open on an LG webOS 3 TV (Chromium 38).
+const PREFIX_PATTERNS = {
+  tmdb: /^tmdb:/i,
+  trakt: /^trakt:/i,
+  tvdb: /^tvdb:/i,
+  mdblist: /^mdblist:/i
+};
+
 function addPrefixedIdentityValue(set, prefix, value) {
+  const pattern = PREFIX_PATTERNS[prefix] || new RegExp(`^${prefix}:`, "i");
   const normalized = String(value ?? "")
     .trim()
-    .replace(new RegExp(`^${prefix}:`, "i"), "");
+    .replace(pattern, "");
   if (!normalized) {
     return;
   }
@@ -41,6 +74,11 @@ export function watchedItemIdentityValues(item = {}) {
 }
 
 export function watchedItemsShareIdentity(left = {}, right = {}) {
+  const leftType = watchedItemMediaType(left);
+  const rightType = watchedItemMediaType(right);
+  if (leftType && rightType && leftType !== rightType) {
+    return false;
+  }
   const rightIds = watchedItemIdentityValues(right);
   return Array.from(watchedItemIdentityValues(left)).some((id) => rightIds.has(id));
 }

@@ -18,7 +18,7 @@ export function createPlayerScreenMethods71() {
         event?.preventDefault?.();
         event?.stopPropagation?.();
         if (isBackKey) {
-          if (!this.navigateBackToStreamScreen()) {
+          if (!this.navigateBackToStreamScreen({ forceSourceList: true })) {
             Router.back();
           }
           return;
@@ -47,12 +47,18 @@ export function createPlayerScreenMethods71() {
             this.chooseSourceAfterError();
             return;
           }
+          if (action === "playWithoutAudio") {
+            void this.playCurrentStreamWithoutAudio?.();
+            return;
+          }
           if (action === "dumpLogs") {
             this.toggleStartupErrorLogs();
             return;
           }
-          if (!this.navigateBackToStreamScreen()) {
-            Router.back();
+          if (action === "back") {
+            if (!this.navigateBackToStreamScreen({ forceSourceList: true })) {
+              Router.back();
+            }
           }
           return;
         }

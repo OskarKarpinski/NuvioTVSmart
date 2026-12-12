@@ -24,8 +24,12 @@ const DEFAULTS = {
   heroSectionEnabled: true,
   heroDescriptionAutoScrollEnabled: false,
   discoverLocation: "in_search",
+  hideCalendar: false,
+  calendarViewMode: "month",
   heroCatalogKeys: [],
   posterLabelsEnabled: true,
+  // Modern has its own toggle, off by default like Android, so existing Modern setups stay as they are.
+  modernPosterLabelsEnabled: false,
   catalogAddonNameEnabled: true,
   catalogTypeSuffixEnabled: true,
   modernLandscapePostersEnabled: false,
@@ -65,6 +69,8 @@ const DEFAULTS = {
   blurContinueWatchingNextUp: false,
   continueWatchingEnabled: true,
   showUnairedNextUp: true,
+  showPremieresInCw: true,
+  showLibraryBadge: true,
   nextUpFromFurthestEpisode: true,
   continueWatchingSortMode: "default",
   continueWatchingClickAction: "STREAM",
@@ -138,6 +144,11 @@ function normalizeLayoutPreferences(value = {}) {
     continueWatchingClickAction: normalizeContinueWatchingClickAction(
       merged.continueWatchingClickAction
     ),
+    hideCalendar: Boolean(merged.hideCalendar),
+    calendarViewMode:
+      String(merged.calendarViewMode || "month").toLowerCase() === "agenda"
+        ? "agenda"
+        : "month",
     alwaysShowLandscapeClearlogo: Boolean(merged.alwaysShowLandscapeClearlogo),
     modernHeroFullScreenBackdropEnabled: Boolean(merged.modernHeroFullScreenBackdropEnabled),
     focusedPosterBackdropExpandEnabled: Boolean(merged.focusedPosterBackdropExpandEnabled),
@@ -190,6 +201,8 @@ function normalizeLayoutPreferences(value = {}) {
     blurContinueWatchingNextUp: Boolean(merged.blurContinueWatchingNextUp),
     continueWatchingEnabled: merged.continueWatchingEnabled !== false,
     showUnairedNextUp: merged.showUnairedNextUp !== false,
+    showPremieresInCw: merged.showPremieresInCw !== false,
+    showLibraryBadge: merged.showLibraryBadge !== false,
     nextUpFromFurthestEpisode: merged.nextUpFromFurthestEpisode !== false,
     continueWatchingSortMode: normalizeContinueWatchingSortMode(merged.continueWatchingSortMode),
     homeImdbRatingsVisibility: normalizeHomeImdbRatingsVisibility(merged.homeImdbRatingsVisibility),
@@ -220,17 +233,45 @@ const store = createProfileScopedStore({
 });
 
 // get() runs on every preference read; rewriting an unchanged root attribute
-// still invalidates every [data-card-depth] card style in Chromium.
+// or CSS custom property invalidates card styles across Chromium.
 function setRootDataset(root, key, value) {
   if (root.dataset[key] !== value) {
     root.dataset[key] = value;
   }
 }
 
+function setRootStyleProperty(root, name, value) {
+  if (root.style?.getPropertyValue?.(name) !== value) {
+    root.style?.setProperty?.(name, value);
+  }
+}
+
+let lastCardDepthRoot = null;
+let lastCardDepthSignature = "";
+
 function applyCardDepthPresentation(settings) {
   const root = globalThis?.document?.documentElement;
   if (!root) return;
-  setRootDataset(root, "cardDepth", settings.cardDepthEnabled ? "true" : "false");
+  const cardDepthValue = settings.cardDepthEnabled ? "true" : "false";
+  const signature = [
+    cardDepthValue,
+    settings.cardDepthPostersEnabled !== false ? "1" : "0",
+    settings.cardDepthContinueWatchingEnabled !== false ? "1" : "0",
+    settings.cardDepthEpisodeCardsEnabled !== false ? "1" : "0",
+    settings.cardDepthCastEnabled !== false ? "1" : "0",
+    settings.cardDepthTrailersEnabled !== false ? "1" : "0",
+    settings.cardDepthEdgeStrength,
+    settings.cardDepthEdgeCoverage,
+    settings.cardDepthSheenStrength
+  ].join("|");
+  if (
+    lastCardDepthRoot === root &&
+    lastCardDepthSignature === signature &&
+    root.dataset?.cardDepth === cardDepthValue
+  ) {
+    return;
+  }
+  setRootDataset(root, "cardDepth", cardDepthValue);
   setRootDataset(
     root,
     "cardDepthPosters",
@@ -254,18 +295,27 @@ function applyCardDepthPresentation(settings) {
   );
   const edgeStrength = settings.cardDepthEdgeStrength / 100;
   const edgeCoverage = settings.cardDepthEdgeCoverage / 100;
-  root.style.setProperty("--card-depth-edge", String(edgeStrength));
-  root.style.setProperty(
+  setRootStyleProperty(root, "--card-depth-edge", String(edgeStrength));
+  setRootStyleProperty(
+    root,
     "--card-depth-edge-side",
     String(edgeStrength * (0.33 + 0.67 * edgeCoverage))
   );
-  root.style.setProperty("--card-depth-edge-bottom", String(edgeStrength * edgeCoverage));
-  root.style.setProperty("--card-depth-sheen", String(settings.cardDepthSheenStrength / 100));
-  root.style.setProperty("--card-depth-coverage", String(settings.cardDepthEdgeCoverage / 100));
-  root.style.setProperty(
+  setRootStyleProperty(root, "--card-depth-edge-bottom", String(edgeStrength * edgeCoverage));
+  setRootStyleProperty(root, "--card-depth-sheen", String(settings.cardDepthSheenStrength / 100));
+  setRootStyleProperty(root, "--card-depth-coverage", String(settings.cardDepthEdgeCoverage / 100));
+  setRootStyleProperty(
+    root,
     "--card-depth-coverage-size",
     `${12 + Math.round((18 * settings.cardDepthEdgeCoverage) / 100)}px`
   );
+  lastCardDepthRoot = root;
+  lastCardDepthSignature = signature;
+}
+
+// Android: Modern reads its own poster labels toggle, the other layouts the Classic one.
+export function posterLabelsEnabledForLayout(prefs = {}, layoutMode = "") {
+  return layoutMode === "modern" ? prefs?.modernPosterLabelsEnabled === true : prefs?.posterLabelsEnabled !== false;
 }
 
 export const LayoutPreferences = {
