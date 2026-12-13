@@ -667,6 +667,8 @@
     <string name="player_loading_buffering">Buforowanie…</string>
     <string name="player_error_title">Błąd odtwarzania</string>
     <string name="player_error_details">Szczegóły błędu odtwarzania</string>
+    <string name="player_error_unsupported_video">Ten telewizor nie obsługuje kodeka wideo w tym źródle. Wybierz inne wydanie.</string>
+    <string name="player_error_temp_space">Za mało miejsca tymczasowego. Zamknij inne aplikacje lub zwolnij miejsce na TV i spróbuj ponownie.</string>
     <string name="player_error_details_heading">Szczegóły</string>
     <string name="player_error_choose_source_manually">Wybierz inne źródło ręcznie.</string>
     <string name="player_error_code_aborted">1 przerwane</string>

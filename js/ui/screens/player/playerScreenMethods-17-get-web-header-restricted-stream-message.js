@@ -228,6 +228,8 @@ export function createPlayerScreenMethods17() {
           ? eventDetail.avplayErrorDetail.diagnosticLogs
           : [];
       const runtimeDetail = [detail, error?.message, ...nativeLogs].filter(Boolean).join(" ");
+      const temporarySpaceFailure = /TEMP_SPACE|no space left on device/i.test(runtimeDetail);
+      const unsupportedVideo = /UNSUPPORTED_VIDEO/i.test(runtimeDetail);
       this.startupErrorMediaCode = Number(mediaErrorCode || 0);
       this.startupErrorReason = effectiveReason;
       this.startupErrorEventDetail = eventDetail || null;
@@ -254,8 +256,11 @@ export function createPlayerScreenMethods17() {
         this.playbackDiagnostic?.category === "format"
           ? [this.playbackDiagnostic.title, this.playbackDiagnostic.explanation].filter(Boolean).join("\n\n")
           : "";
-      this.startupErrorMessage =
-        diagnosticMessage || String(message || "").trim() || t("player_error_playback_fallback", {}, "Playback error");
+      this.startupErrorMessage = unsupportedVideo
+        ? t("player_error_unsupported_video", {}, "This TV does not support the video codec in this source. Choose a different release.")
+        : temporarySpaceFailure
+          ? t("player_error_temp_space", {}, "Not enough temporary space. Close other apps or free TV storage, then try again.")
+          : diagnosticMessage || String(message || "").trim() || t("player_error_playback_fallback", {}, "Playback error");
       this.startupErrorDetails = Array.isArray(details)
         ? details.map((line) => cleanPlaybackDiagnosticValue(line)).filter(Boolean)
         : this.getPlaybackErrorDetailLines({

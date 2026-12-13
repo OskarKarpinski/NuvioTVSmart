@@ -1531,6 +1531,8 @@
     <string name="subtitle_delay_reset">Reset</string>
     <string name="player_error_title">Playback Error</string>
     <string name="player_error_details">Playback error details</string>
+    <string name="player_error_unsupported_video">This TV does not support the video codec in this source. Choose a different release.</string>
+    <string name="player_error_temp_space">Not enough temporary space. Close other apps or free TV storage, then try again.</string>
     <string name="player_error_details_heading">Details</string>
     <string name="player_error_choose_source_manually">Choose another source manually.</string>
     <string name="player_error_code_aborted">1 aborted</string>
